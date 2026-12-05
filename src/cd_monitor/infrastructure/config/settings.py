@@ -1,7 +1,7 @@
 """统一配置管理模块
 使用 Pydantic 进行类型安全的配置管理。
 
-主 AI 默认走 MiniMax M3（多模态），文本降级可走 DeepSeek 备用。
+主 AI 默认走 MiniMax M4（多模态），文本降级可走 DeepSeek 备用。
 """
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -38,10 +38,10 @@ else:
 
 
 class AISettings(_EnvSettings):
-    """主 AI 模型配置（默认 MiniMax M3 多模态）"""
+    """主 AI 模型配置（默认 MiniMax M4 多模态）"""
     api_key: Optional[str] = _env_field(None, "OPENAI_API_KEY")
     base_url: str = _env_field("https://api.minimaxi.com/v1", "OPENAI_BASE_URL")
-    model_name: str = _env_field("MiniMax-Text-01", "OPENAI_MODEL_NAME")
+    model_name: str = _env_field("MiniMax-M4", "OPENAI_MODEL_NAME")
     proxy_url: Optional[str] = _env_field(None, "PROXY_URL")
     debug_mode: bool = _env_field(False, "AI_DEBUG_MODE")
     enable_response_format: bool = _env_field(True, "ENABLE_RESPONSE_FORMAT")

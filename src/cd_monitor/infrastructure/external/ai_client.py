@@ -1,7 +1,7 @@
 """
 双路 AI 客户端门面。
 
-主路：MiniMax M3（多模态，支持图片）。
+主路：MiniMax M4（多模态，支持图片）。
 备路：DeepSeek（纯文本，多模态失败/限流时降级）。
 
 设计原则：
@@ -98,7 +98,8 @@ async def _call_once(
     当上游返回内容为空时（部分模型偶发返回空白响应），最多重试 4 次，再
     不行才放弃。这一行为是 P0 #4 与 Usagi ai-goofish-monitor 看齐。
     """
-    api_mode = RESPONSES_API_MODE
+    is_m4 = model == "MiniMax-M4"
+    api_mode = CHAT_COMPLETIONS_API_MODE if is_m4 else RESPONSES_API_MODE
     request_params: Dict[str, Any] = {}
     empty_attempts = 0
 
@@ -109,14 +110,16 @@ async def _call_once(
                 model=model,
                 messages=messages,
                 temperature=temperature,
-                enable_json_output=enable_json,
+                enable_json_output=enable_json and not is_m4,
             )
+            if is_m4:
+                request_params["extra_body"] = {"reasoning_split": True, "reasoning_effort": "low"}
             response = await asyncio.wait_for(
                 create_ai_response_async(client, api_mode, request_params),
                 timeout=timeout,
             )
             # 提取文本
-            text = _extract_text(response)
+            text = _extract_text(response, allow_reasoning=False) if is_m4 else _extract_text(response)
             if text is None:
                 empty_attempts += 1
                 if empty_attempts > max_empty_retries:
@@ -147,7 +150,7 @@ async def _call_once(
             return None, f"ai_error: {e}"
 
 
-def _extract_text(response: Any) -> Optional[str]:
+def _extract_text(response: Any, *, allow_reasoning: bool = True) -> Optional[str]:
     """兼容 Responses / ChatCompletions 两种 response 形状。"""
     # ChatCompletions 风格
     try:
@@ -159,7 +162,7 @@ def _extract_text(response: Any) -> Optional[str]:
                 return content
             # 部分网关把内容塞在 reasoning_content
             reasoning = getattr(msg, "reasoning_content", None)
-            if isinstance(reasoning, str) and reasoning.strip():
+            if allow_reasoning and isinstance(reasoning, str) and reasoning.strip():
                 return reasoning
     except Exception:
         pass
