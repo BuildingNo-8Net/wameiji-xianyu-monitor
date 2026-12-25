@@ -57,4 +57,4 @@ async function offline(req, env, u) {
 }
 const OFFLINE = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kuro 没开</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;color:#17213f;font:16px/1.7 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;background:linear-gradient(135deg,#eaf3ff,#fff3f7)}img{width:220px}h1{font-size:24px;margin:0}p{margin:0;color:#5f6d94;max-width:26em}button{font:inherit;font-weight:700;color:#fff;border:0;border-radius:14px;padding:11px 24px;background:linear-gradient(135deg,#4a86ea,#c04a6a)}</style>
-<img src="/offline.webp" alt=""><h1>家里的电脑没连上</h1><p>在最近 30 天登录过的手机或电脑上，可以直接看上次的结果。要在这台设备上登录，先打开电脑，双击「启动 Kuro」，等半分钟再刷新。</p><button onclick="location.reload()">刷新</button></html>`;
+<img src="/offline.webp" alt=""><h1>家里的电脑没连上</h1><p>在最近 30 天登录过的手机或电脑上，可以直接看上次的结果。要在这台设备上登录，先打开电脑，双击桌面的 Kuro 图标，等半分钟再刷新。</p><button onclick="location.reload()">刷新</button></html>`;

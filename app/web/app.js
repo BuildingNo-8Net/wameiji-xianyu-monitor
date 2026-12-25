@@ -263,7 +263,7 @@ $("startup").onchange = (e) => act("/api/startup", { on: e.target.checked }, e.t
 $("openLogin").onclick = () => act("/api/open-login", {}, "正在电脑上打开");
 $("pwForm").onsubmit = async (e) => { e.preventDefault(); if (await act("/api/password", { password: e.target.password.value }, "密码改好了")) e.target.reset(); };
 $("logout").onclick = async () => { await api("/api/logout", {}).catch(() => {}); location.reload(); };
-$("quit").onclick = async () => { if (confirm("退出后不再自动找货，网站只能看上次的结果。确定退出？")) { await api("/api/quit", {}).catch(() => {}); say("Kuro 已退出，双击「启动 Kuro」再打开。"); } };
+$("quit").onclick = async () => { if (confirm("退出后不再自动找货，网站只能看上次的结果。确定退出？")) { await api("/api/quit", {}).catch(() => {}); say("Kuro 已退出，双击桌面的 Kuro 图标再打开。"); } };
 
 /* ---------- 第一次用 ---------- */
 function renderStart() {

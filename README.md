@@ -133,7 +133,7 @@ Kuro 平时自己运行，不依赖 agent。装好之后也可以让 agent 查�
 
 ## 从源码运行
 
-需要 Python 3.11 以上，没有第三方依赖。双击 `启动 Kuro.cmd`，或运行 `.\kuro.cmd start`。
+需要 Python 3.11 以上，没有第三方依赖。运行一次 `.\kuro.cmd shortcut`，桌面就有 Kuro 图标，以后双击它；或运行 `.\kuro.cmd start`。都在后台运行，不开终端窗口。
 
 | 位置 | 内容 |
 |---|---|

@@ -294,13 +294,24 @@ def auto_loop():
 
 
 # ---------- 开机自动启动 ----------
-STARTUP = Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs/Startup/Kuro.cmd"
+STARTUP = Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs/Startup/Kuro.lnk"
+
+
+def shortcut(path, args=""):
+    """带看板娘图标的快捷方式。直接指向没有窗口的 pythonw，不经过 cmd，所以不会闪黑窗。path 为 None 时放到桌面。"""
+    exe = Path(sys.executable).with_name("pythonw.exe")
+    q = lambda x: "'" + str(x).replace("'", "''") + "'"
+    where = q(path) if path else "(Join-Path ([Environment]::GetFolderPath('Desktop')) 'Kuro 闲鱼猎手.lnk')"
+    ps = (f"$ErrorActionPreference='Stop';$l=(New-Object -ComObject WScript.Shell).CreateShortcut({where});$l.TargetPath={q(exe if exe.exists() else shutil.which('pythonw'))};"
+          f"$l.Arguments={q(chr(34) + str(core.HERE / 'server.py') + chr(34) + ' ' + args)};$l.WorkingDirectory={q(core.HERE)};$l.IconLocation={q(str(core.HERE / 'kuro.ico') + ',0')};$l.Save()")
+    r = subprocess.run(["powershell.exe", "-NoProfile", "-EncodedCommand", base64.b64encode(ps.encode("utf-16-le")).decode()], stdin=subprocess.DEVNULL, capture_output=True, timeout=30, creationflags=NO_WINDOW)
+    if r.returncode:
+        raise ValueError("快捷方式没建成")
 
 
 def set_startup(on):
     if on:
-        cmd = core.HERE.parent / "启动 Kuro.cmd"
-        STARTUP.write_bytes(f'@echo off\r\nchcp 65001 >nul\r\ncall "{cmd}" --no-open\r\n'.encode())
+        shortcut(STARTUP, "--no-open")
     else:
         STARTUP.unlink(missing_ok=True)
 

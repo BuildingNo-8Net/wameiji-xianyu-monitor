@@ -1,6 +1,7 @@
 """Kuro 命令行：给 agent 和习惯敲命令的人用。输出都是 JSON，方便读。
   kuro doctor            检查这台电脑缺什么
   kuro start | stop      在后台启动 / 退出
+  kuro shortcut          在桌面放一个 Kuro 图标
   kuro status            现在的状态、两个网站的登录情况、下一轮时间
   kuro list [数量]       有利润的商品，机会好的在前
   kuro login             在 ego lite 打开两个网站的登录页，由用户自己登录
@@ -62,6 +63,12 @@ def start():
                 raise ValueError("20 秒没启动起来，看 app/data/kuro.log")
             time.sleep(0.5)
     return {"running": True, "page": URL}
+
+
+def shortcut():
+    import server
+    server.shortcut(None)
+    return {"ok": True}
 
 
 def status():
@@ -157,7 +164,7 @@ def post(path, body=None):
     return {"ok": True}
 
 
-CMDS = {"doctor": doctor, "start": start, "stop": lambda: post("/api/quit"), "status": status, "list": show, "login": lambda: post("/api/open-login"),
+CMDS = {"doctor": doctor, "start": start, "stop": lambda: post("/api/quit"), "shortcut": shortcut, "status": status, "list": show, "login": lambda: post("/api/open-login"),
         "profiles": lambda: call("/api/profiles"), "profile": lambda i: post("/api/profile", {"id": i}), "ready": lambda: post("/api/ready"),
         "run": run, "add": add, "password": password, "url": url, "backup": backup, "restore": restore}
 

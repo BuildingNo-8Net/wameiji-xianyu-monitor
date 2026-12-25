@@ -46,7 +46,6 @@ Source: "..\app\kuro.ico"; DestDir: "{app}\app"; Flags: ignoreversion
 Source: "..\app\web\*"; DestDir: "{app}\app\web"; Flags: ignoreversion
 Source: "..\build\runtime\*"; DestDir: "{app}\runtime"; Flags: ignoreversion recursesubdirs
 Source: "..\kuro.cmd"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\启动 Kuro.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\AGENTS.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CLAUDE.md"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -77,12 +76,10 @@ begin
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
-var S: AnsiString; F: String;
 begin
   if Step = usUninstall then begin
     StopKuro;
-    F := ExpandConstant('{userstartup}\Kuro.cmd');
-    if LoadStringFromFile(F, S) and (Pos(ExpandConstant('{app}'), UTF8Decode(S)) > 0) then DeleteFile(F);
+    DeleteFile(ExpandConstant('{userstartup}\Kuro.lnk'));
   end;
   if (Step = usPostUninstall) and DirExists(ExpandConstant('{app}\app\data')) then
     if SuppressibleMsgBox('要一起删除找货记录和箱子记录吗？' + #13#10 + '选“否”会留着，以后重装还能接着用。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
