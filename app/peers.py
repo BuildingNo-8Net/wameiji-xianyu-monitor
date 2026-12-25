@@ -96,16 +96,6 @@ def artist_of(title):
     return "" if len(w) < 2 or CHINESE.search(w) or w.isdigit() else w
 
 
-def has_alias(alias, title):
-    """英文名要整词匹配，免得 Ado 认成 avocado。"""
-    s, f = D.simp(title), D.flat(title)
-    for a in re.split(r"[|｜]", alias or ""):
-        a = a.strip()
-        if a and (re.search(rf"(?<![a-z]){re.escape(D.simp(a))}(?![a-z])", s) if a.isascii() else D.flat(a) in f):
-            return True
-    return False
-
-
 class Peers:
     def __init__(self, finder):
         self.f, self.s = finder, finder.s
@@ -197,7 +187,7 @@ class Peers:
             for r in sold:
                 r["w"] = (3 if r["sold"] == 2 else 1) * min(2, r["cny"] / 80)
                 for s in artists:
-                    if has_alias(s["alias"], r["title"]):
+                    if D.has_alias(s["alias"], r["title"]):
                         heat[s["id"]] = heat.get(s["id"], 0) + r["w"]
                         at = min(D.flat(r["title"]).find(a) % 999 for a in D.alias_list(s["alias"]))  # 标题里写在最前面的才是主角
                         if at < home.get(r["id"], (999,))[0]:

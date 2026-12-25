@@ -9,6 +9,7 @@ import json
 import os
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -229,11 +230,15 @@ def check():
             msg += f"；{bad} 个没读到，下次再试"
         state.update(message=msg, level="error" if stop else "warn" if bad else "ok")
         if fresh and not stop:
-            best = max(fresh, key=lambda a: a["profit"])
-            toast(f"新发现 {len(fresh)} 件有利润的", f"最高的一件：{best['title'][:40]}，{best['jpy']} 日元，估计赚 ¥{best['profit']}")
+            best = max(fresh, key=lambda a: a["score"])  # 最值得看的，不是数字最大的
+            toast(f"新发现 {len(fresh)} 件有利润的", f"最高的一件：{best['title'][:40]}，{best['jpy']} 日元，稳妥算赚 ¥{best['safe']}")
     except Exception as e:  # 后台线程：任何错误都要显示在页面上，不能静默
         state.update(message=f"这一轮没跑完：{e}", level="error")
     finally:
+        try:
+            store.daily_backup()
+        except (OSError, sqlite3.Error) as e:
+            print("自动备份没成：", e)
         state.update(running=False, finished=core.now())
         store.put("last_result", {k: state[k] for k in ("message", "level", "finished")})
         lock.release()
@@ -284,6 +289,7 @@ def next_run(now=None):
 
 
 def auto_loop():
+    finder.recheck()
     time.sleep(20)  # 开机自启时，等网络和浏览器就绪
     while True:
         if not state["running"]:

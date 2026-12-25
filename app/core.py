@@ -2,7 +2,7 @@
 import json
 import re
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,7 +20,7 @@ BAD = re.compile(r"ジャンク|(ケース|帯|特典|ディスク|盤面|本|�
 
 # 闲鱼标题里不能拿来定价的：求购、合集、空盒、只卖周边
 BAD_XY = re.compile(r"求购|收购|^收|[\[【]收[\]】]|暂不收|收一张|慢收|回收|租赁|出租|仅封面|空盒|只有盒|无碟|单碟|仅特典|代拍|仅展示|【展示|比价|参考用|参考帖"
-                    r"|不拆出|不拆卖|不单出|不单卖|只套出|整套出|见本|[两二三四五六七八九十\d]\s*张(?:打包|均|一套|都收)|专辑\s*[2-9]\s*张"
+                    r"|不拆出|不拆卖|不单出|不单卖|只套出|整套出|见本|[两二三四五六七八九十\d]\s*张(?:打包|均|一套|都收)|专辑\s*[2-9]\s*张|无光盘|闲置\s*打包"
                     r"|合集|合售|大全套|捆出|打包出|痛包|假货|翻版|盗版")
 XY_ACC = re.compile(r"色纸|文件夹|挂布|挂画|海报|吧唧|徽章|亚克力|立牌|书签|替换卡|特典卡|卡片")
 XY_FMT = re.compile(r"cd|dvd|bd|蓝光|blu|游戏|ps4|ps5|psv|vita|switch|光盘|卡带|lp|黑胶|专辑|画集|本体|盘|盤", re.I)
@@ -90,6 +90,20 @@ class Store:
                 yield c
         finally:
             c.close()
+
+    def daily_backup(self, keep=7):
+        """每天留一份，只留最近几天的。数据库坏了或误删，用 kuro restore 换回来。"""
+        d = self.path.parent / "backup"
+        p = d / f"kuro-{datetime.now():%Y%m%d}.db"
+        if p.exists():
+            return
+        d.mkdir(exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        with closing(sqlite3.connect(self.path)) as a, closing(sqlite3.connect(tmp)) as b:
+            a.backup(b)
+        tmp.replace(p)
+        for old in sorted(d.glob("kuro-????????.db"))[:-keep]:
+            old.unlink()
 
     def get(self, key, default=None):
         with self.db() as c:

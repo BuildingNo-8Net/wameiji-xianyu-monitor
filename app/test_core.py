@@ -75,6 +75,16 @@ class MatchTest(unittest.TestCase):
         self.assertFalse(self.same("宇多田ヒカル SCIENCE FICTION TOUR 2024 完全生産限定盤 BD", "宇多田光 SCIENCE FICTION 完全生产限定盘 2CD", "宇多田光|宇多田ヒカル"))
         self.assertFalse(self.same("TYPE-MOON Fes. 10TH ANNIVERSARY Blu-ray Disc BOX", "ZARD Best Request 35th Anniversary 蓝光", "TYPE-MOON"))
 
+    def test_false_friends_found_in_real_listings(self):
+        for jp, cn, al in (
+            ("SID 初回盤A(CD+DVD) ANNIVERSARY", "日版RADWIMPS专辑 FOREVER DAZE 15th Anniversary Box 初回限定盤 CD+BD", ""),
+            ("米津玄師 地球儀 CD 初回限定版", "【现货】米津玄师专辑 LOST CORNER 初回限定 米津玄师 LOST CORNER 初回盘CD+BD 米津玄师 地球儀 Pale Blue", "米津玄师|米津玄師"),
+            ("初音ミク Project DIVA-F Complete Collection 初回限定盤 3CD", "初音未来 Project DIVA-X 专辑 初回限定 Complete Collection 2CD", "初音未来|初音ミク"),
+            ("Kalafina 光の旋律 初回生産限定盤 CD+DVD", "梶浦由记 Kalafina All Time Best 十周年精选集 限定版 光の旋律 CD", "Kalafina")):
+            self.assertFalse(self.same(jp, cn, al), jp)
+        self.assertIsNone(D.identify("【中古】(CD)Hadou(初回限定盤)(DVD付)／稲葉浩志", "Ado"))
+        self.assertTrue(self.same("King Gnu THE GREATEST UNKNOWN 通常盤 CD", "King Gnu「THE GREATEST UNKNOWN」 King Gnu 专辑 CD", "King Gnu"))
+
     def test_versions_told_apart_by_name(self):
         a, b, c = (D.identify(f"【中古】アニメ系CD 米津玄師 / IRIS OUT/JANE DOE[{v}(初回限定)]", "米津玄師")["key"] for v in ("IRIS OUT盤", "JANE DOE盤", "IRIS OUT盤"))
         self.assertTrue(a == c != b)
@@ -128,6 +138,34 @@ class FlowTest(Base):
         self.assertEqual(D.reference(rows)["cny"], 200)
         self.assertEqual([D.odd(x, rows) for x in rows], ["代购", "价格过低", "", ""])
         self.assertEqual(D.reference([{"cny": 50, "resell": True}])["cny"], 50)
+
+    def test_new_copy_price_is_discounted_for_a_used_one(self):
+        self.f.add_items(self.seed, [item("a", 1000, "【中古】" + AIMER)])
+        self.f.add_xy([xy(1, 300, "Aimer daydream 初回限定盘A CD+BD 日版 全新未拆"), xy(2, 200, "日本代购 Aimer daydream 初回限定盘A CD+BD"), xy(3, 220, "煤炉代购 Aimer daydream 初回限定盘A CD+BD")], self.key())
+        x = self.f.feed()[0]
+        self.assertEqual(x["sell"], 300)
+        self.assertLess(x["safe"], x["profit"])
+        self.assertEqual(len(x["warn"]), 2)
+
+    def test_only_reseller_posts_is_not_evidence(self):
+        self.f.add_items(self.seed, [item("a", 1000)])
+        self.f.add_xy([xy(1, 900, "日本代购 Aimer daydream 初回限定盘A CD+BD")], self.key())
+        self.assertEqual(self.f.feed(), [])
+
+    def test_a_and_b_editions_stay_on_separate_rows(self):
+        self.f.add_items(self.seed, [item("a", 1000), item("b", 500, "Aimer daydream 初回生産限定盤B CD+DVD")])
+        pool = [xy(1, 300), xy(2, 280, "Aimer daydream 初回限定盘 CD 日版")]
+        for i in (0, 1):
+            self.f.add_xy(pool, self.key(i))
+        self.assertEqual(sorted(len(x["jp"]) for x in self.f.feed(True)), [1, 1])
+
+    def test_daily_backup_keeps_a_week(self):
+        d = Path(self.tmp.name) / "backup"
+        d.mkdir()
+        for i in range(10, 20):
+            (d / f"kuro-202001{i}.db").write_bytes(b"")
+        self.s.daily_backup()
+        self.assertEqual(len(list(d.iterdir())), 7)
 
     def test_differently_worded_titles_share_one_row(self):
         self.f.add_items(self.seed, [item("a", 1200), item("b", 1500, "Aimer daydream エメ 初回生産限定盤A CD")])

@@ -125,7 +125,7 @@ function renderDetail(x) {
       h("div", { className: "side jpside" }, h("h3", {}, "挖煤姬", h("small", {}, `${x.jp_n} 件在售`)),
         ...hero(p.jp, p.jp.url, p.jp === x.jp[0] ? "最便宜" : "你选的", yen(p.jp.jpy), ` ≈ ${cny(p.jp.cny)} · ${p.jp.site_name}`),
         strip(x.jp.map((i) => ({ v: i.jpy, on: i === p.jp })), yen),
-        h("ul", { className: "links" }, ...x.jp.map((i) => row(i, { on: i === p.jp, url: i.url, id: i.url, use: { jp: i.url }, price: i.jpy.toLocaleString("zh-CN"), sub: [i.site_name, i.tags, ago(i.first_seen)].filter(Boolean).join(" · ") })))),
+        h("ul", { className: "links" }, ...x.jp.map((i) => row(i, { on: i === p.jp, url: i.url, id: i.url, use: { jp: i.url }, price: i.jpy.toLocaleString("zh-CN"), sub: [i.site_name, i.tags, ago(i.last_seen) + "还在"].filter(Boolean).join(" · ") })))),
       h("div", { className: "gain" },
         h("div", { className: "big" }, h("span", {}, "毛利"), h("b", { className: p.profit < 0 ? "minus" : "" }, cny(Math.round(p.profit)))),
         h("div", { className: "big rate" }, h("span", {}, "利润率"), h("b", { className: p.profit < 0 ? "minus" : "" }, pct(p.margin))),
@@ -158,7 +158,7 @@ function roll(n, a, b, fmt) {
 function proof(x) {
   const why = [x.sold_new && `同行刚卖出 ${x.sold_new} 件`, x.sold_n - x.sold_new > 0 && `同行卖出过 ${x.sold_n - x.sold_new} 件，中位 ${cny(x.sold_mid)}`, x.want && `${x.want} 人想要`, `${x.xy_n} 件同款在售`].filter(Boolean);
   const [t, c] = x.chance >= 0.5 ? ["好卖", "hi"] : x.chance >= 0.28 ? ["一般", "mi"] : ["难说", "lo"];
-  return h("div", { className: "proof " + c }, h("b", {}, t), h("span", { className: "meter", title: "按同行卖出、想要人数、同款在售件数估的，不是准确概率" }, h("i", { style: `width:${Math.round(Math.min(1, x.chance / 0.8) * 100)}%` })), h("small", {}, why.join("，")));
+  return h("div", { className: "proof " + c }, h("b", {}, t), h("span", { className: "meter", title: "按同行卖出、想要人数、同款在售件数估的，不是准确概率" }, h("i", { style: `width:${Math.round(Math.min(1, x.chance / 0.8) * 100)}%` })), h("small", {}, why.join("，")), x.warn?.length ? h("p", { className: "caution" }, ...x.warn.map((w) => h("span", {}, w)), h("b", {}, `稳妥算 ${x.safe < 0 ? "亏" : "赚"} ${cny(Math.abs(x.safe))}`)) : null);
 }
 /* 价格分布：一个点是一件在售，一眼看出大致行情 */
 function strip(list, fmt) {
