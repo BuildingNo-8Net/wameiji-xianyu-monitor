@@ -1,0 +1,7 @@
+{
+  // 只提供短网址 你的名字.pages.dev，内容都由 kuro-gate 转发
+  "name": "你的名字",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-01",
+  "services": [{ "binding": "GATE", "service": "kuro-gate" }]
+}
