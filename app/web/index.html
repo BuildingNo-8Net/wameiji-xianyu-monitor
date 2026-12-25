@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>AI 闲鱼猎手 · Kuro</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="mark"><img src="/kuro-chibi.webp" alt=""></div>
+      <div><h1>AI 闲鱼猎手</h1><p>Kuro Atelier</p></div>
+    </div>
+    <nav id="nav"><i id="pill" aria-hidden="true"></i>
+      <button data-view="find"><span>发现</span><b id="nFind"></b><kbd>1</kbd></button>
+      <button data-view="box"><span>箱子</span><b id="nBox"></b><kbd>2</kbd></button>
+      <button data-view="range"><span>找货范围</span><kbd>3</kbd></button>
+      <button data-view="set"><span>设置</span><b id="nSet"></b><kbd>4</kbd></button>
+    </nav>
+    <section class="kuro" aria-label="看板娘 Kuro">
+      <p id="kuroSay" role="status"></p>
+      <button id="kuroDo" hidden></button>
+      <img src="/kuro-chibi.webp" alt="看板娘 Kuro">
+    </section>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.5 3.5"/></svg><input id="q" type="search" placeholder="搜索" aria-label="搜索"><kbd>/</kbd></label>
+      <button id="check">现在找一轮</button>
+      <div class="bar" id="bar" hidden><i></i></div>
+    </div>
+
+    <section id="start" hidden>
+      <img src="/kuro.webp" alt="看板娘 Kuro">
+      <div>
+        <h2>第一次见面，三步就能开工</h2>
+        <ol>
+          <li id="s1"><h3>装好 ego lite</h3><p>Kuro 用它里面登录好的账号去看挖煤姬和闲鱼。装完打开一次，跟着它的引导走完。</p>
+            <p class="row"><a class="btn" href="https://lite.ego.app/" target="_blank" rel="noopener noreferrer">去下载 ego lite</a><span id="egoState" role="status"></span></p></li>
+          <li id="s2"><h3>选一个账号空间</h3><p>只有一个就不用管。用来登录闲鱼和挖煤姬的那个就行。</p>
+            <p class="row"><select id="profile" aria-label="账号空间"><option value="">ego lite 的默认账号</option></select><button id="findProfiles">读取账号空间</button></p></li>
+          <li id="s3"><h3>登录两个网站</h3><p>点一下会在 ego lite 里打开挖煤姬和闲鱼，两边都登录好再回来。密码只输在它们自己的网页里，Kuro 不碰。</p>
+            <p class="row"><button id="startLogin">打开登录页</button></p></li>
+        </ol>
+        <button class="primary" id="startGo">都登录好了，找第一轮</button>
+        <p class="hint">第一轮要十来分钟。之后每天自己找，ego lite 可以一直最小化。</p>
+      </div>
+    </section>
+
+    <section data-page="find">
+      <div class="split">
+        <div class="queue">
+          <div class="queue-head"><h2>待你决定 <small id="findN"></small></h2>
+            <select id="sort" aria-label="排序"><option value="score">机会好的在前</option><option value="profit">毛利高的在前</option><option value="margin">利润率高的在前</option><option value="want">想要人数多的在前</option><option value="new">最新的在前</option></select></div>
+          <div id="queue" role="listbox" aria-label="有利润的商品"></div>
+        </div>
+        <article class="detail" id="detail"></article>
+      </div>
+    </section>
+
+    <section data-page="box" hidden>
+      <div class="page-head"><div class="tabs" id="stages"></div></div>
+      <div id="boxSum"></div>
+      <div id="boxList"></div>
+    </section>
+
+    <section data-page="range" hidden>
+      <div class="page-head"><h2>同行 <small id="peerN"></small></h2></div>
+      <form class="card pad addpeer" id="peerForm">
+        <label><span>同行的闲鱼主页网址</span><input name="url" required maxlength="300" placeholder="https://www.goofish.com/personal?userId=…"></label>
+        <button>添加同行</button></form>
+      <p class="hint">程序会自己认出常卖日版碟的卖家，每轮看两家的主页。他们刚卖掉的艺人会搜得更勤，卖价高的单品会直接去挖煤姬找。</p>
+      <div class="card scroll"><table><thead><tr><th>开</th><th>同行</th><th class="num">在售</th><th class="num">已售出</th><th class="num">上次以来新卖出</th><th>卖掉的</th><th>上次看</th><th></th></tr></thead><tbody id="peers"></tbody></table></div>
+      <div class="page-head sub"><h2>搜索词 <small id="rangeN"></small></h2></div>
+      <form class="card pad addseed" id="seedForm">
+        <label><span>名称</span><input name="label" maxlength="60" placeholder="Aimer"></label>
+        <label><span>日文搜索词</span><input name="keywords" required maxlength="200" placeholder="Aimer 初回生産限定盤"></label>
+        <label><span>标题里必须有的艺人或作品名，竖线隔开</span><input name="alias" maxlength="200" placeholder="留空表示不限"></label>
+        <button class="primary">添加范围</button></form>
+      <p class="hint">每轮挑 24 个去挖煤姬搜。越赚钱的搜得越勤，最快 6 小时一次；一直没利润的最慢三天一次。</p>
+      <div class="card scroll"><table><thead><tr><th>开</th><th>名称</th><th>日文搜索词</th><th>必须有的名字</th><th class="num">有利润的</th><th>多久搜一次</th><th>上次搜</th><th></th></tr></thead><tbody id="seeds"></tbody></table></div>
+    </section>
+
+    <section data-page="set" hidden>
+      <div class="cols">
+        <div class="card pad"><h2>账号</h2><div id="sites"></div>
+          <button id="openLogin">在电脑上打开登录页</button>
+          <p class="hint">登录只在运行 Kuro 的那台电脑上的 ego lite 里进行，网站不保存闲鱼和挖煤姬的密码。</p></div>
+        <form class="card pad" id="ruleForm"><h2>自动找货</h2>
+          <label class="tick"><input type="checkbox" name="on"><span>每天自动找货</span></label>
+          <div class="nums">
+            <label><span>每隔（分钟）</span><input name="every" type="number" min="60" max="1440" required></label>
+            <label><span>从几点</span><input name="start" type="number" min="0" max="23" required></label>
+            <label><span>到几点</span><input name="end" type="number" min="1" max="24" required></label>
+            <label><span>至少赚（元）</span><input name="min_profit" type="number" min="0" required></label>
+            <label><span>利润率至少（%）</span><input name="min_margin" type="number" min="0" required></label><i></i>
+            <label><span>最低价（日元）</span><input name="min_jpy" type="number" min="100" required></label>
+            <label><span>最高价（日元）</span><input name="max_jpy" type="number" min="300" required></label>
+          </div><button>保存</button>
+          <p class="hint" id="autoHint"></p>
+          <label class="tick"><input type="checkbox" id="startup"><span>电脑开机后自动启动 Kuro</span></label></form>
+        <div class="card pad"><h2>手机上看</h2><p id="site"></p>
+          <form id="pwForm" class="row"><input name="password" type="password" minlength="6" autocomplete="new-password" placeholder="新密码，至少 6 位" aria-label="新密码" required><button>改密码</button></form>
+          <p class="hint" id="pwHint">改密码后，所有设备都要重新登录。</p>
+          <button id="logout" hidden>退出登录</button><button id="quit" hidden>退出 Kuro</button></div>
+      </div>
+      <form class="card pad" id="feeForm"><h2>费用参数</h2>
+        <p class="hint">改完后，全部利润会重新计算。拿到挖煤姬账单后先改国际运费。</p>
+        <div class="fees" id="fees"></div><button class="primary">保存费用</button></form>
+    </section>
+  </main>
+</div>
+
+<div id="toast" role="status"><span></span><button>撤销</button></div>
+<script src="/app.js"></script>
+</body>
+</html>

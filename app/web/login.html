@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kuro</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="login">
+<main class="gate">
+  <img src="/kuro.webp" alt="看板娘 Kuro">
+  <form id="f">
+    <h1>AI 闲鱼猎手</h1>
+    <p>输入密码，Kuro 就放你进来。</p>
+    <input id="pw" type="password" autocomplete="current-password" aria-label="密码" placeholder="密码" autofocus required>
+    <button class="primary">进入</button>
+    <p id="err" class="err" role="alert"></p>
+  </form>
+</main>
+<script>
+document.getElementById("f").onsubmit = async (e) => {
+  e.preventDefault();
+  const err = document.getElementById("err"), pw = document.getElementById("pw"), b = e.target.querySelector("button");
+  b.disabled = true; err.textContent = "";
+  try {
+    const r = await fetch("/api/login", { method: "POST", headers: { "X-Kuro": "1", "Content-Type": "application/json" }, body: JSON.stringify({ password: pw.value }) });
+    if (r.ok) return location.replace("/" + location.hash);
+    err.textContent = (await r.json()).error;
+  } catch { err.textContent = "连不上，检查网络后再试"; }
+  b.disabled = false; pw.select();
+};
+</script>
+</body>
+</html>

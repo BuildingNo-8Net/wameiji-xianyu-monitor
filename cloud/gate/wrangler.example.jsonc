@@ -1,0 +1,11 @@
+{
+  // 把网站请求经隧道送到家里电脑的 127.0.0.1:8791；每 5 分钟留一份结果，电脑关了也能看。自己没有公网地址
+  "name": "kuro-gate",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "kv_namespaces": [{ "binding": "COPY", "id": "第 5 步的 ID" }],
+  "vpc_services": [{ "binding": "HOME", "service_id": "第 4 步的服务 ID", "remote": true }]
+}
