@@ -16,6 +16,7 @@ ITEM_HOURS = 72     # 挖煤姬商品多久没再看到就不展示
 XY_DAYS = 5         # 闲鱼行情多久算旧
 POOL_DAYS = 10      # 闲鱼卡片留多久用来比对
 USED_CUT = 0.8      # 对方全新未拆、我们是二手时，按对方价的八折估（经验值）
+OBI_CUT = 0.85      # 没侧封按有侧封的八五折估：2026-12-26 拿 26 款闲鱼在售比过，没写侧封的中位价是写了带侧封的 0.87
 MIN_COVER = 0.7     # 商品名里的词，要有七成出现在闲鱼标题里
 
 SCHEMA = """
@@ -32,6 +33,7 @@ CREATE TABLE IF NOT EXISTS xycard(id TEXT PRIMARY KEY, title TEXT, cny REAL, wan
 """
 ADDED = {  # 后来加的列，旧数据库启动时补上
     "seed": {"kind": "TEXT NOT NULL DEFAULT ''", "heat": "REAL NOT NULL DEFAULT 0", "value": "REAL NOT NULL DEFAULT 0", "runs": "INTEGER NOT NULL DEFAULT 0", "note": "TEXT NOT NULL DEFAULT ''", "xy_run": "TEXT"},
+    "item": {"obi": "TEXT NOT NULL DEFAULT ''"},
     "xycard": {"seller": "TEXT NOT NULL DEFAULT ''", "sold": "INTEGER NOT NULL DEFAULT 0", "sold_at": "TEXT"},
 }
 
@@ -83,7 +85,7 @@ RESELL = re.compile(r"代购|代購|代拍|日淘|煤炉|预定|预订|预售|�
 SOLD_BAD = re.compile(r"补差|补款|补拍|定金|尾款|运费|出票")  # 已售出里这些不是真实卖价
 LISTED = re.compile(r"[●■◆]|收录|收錄|曲目")  # 后面是曲名清单，不是商品名
 MANY = re.compile(r"价格如下|价格看图|价格见图|看图报价|看图问价|标价无效")  # 一个帖子卖好几张，不知道标的是哪张
-XY_EXTRA = re.compile(r"周边|原画卡|大卡片|方卡|抽选券|应募券|小卡|卡贴|侧标|只有|不含|空壳|歌词本|单卖|拆卖|签名|签绘|亲签|鞋带|t恤|冰箱贴|明信片\s*[\d(（共]|台版|港版|引进版|国版|美版|韩版|复刻|仿", re.I)
+XY_EXTRA = re.compile(r"周边|原画卡|大卡片|方卡|抽选券|应募券|小卡|卡贴|自制侧[标封]|侧[标封]\s*[单出]|是侧[标封]不|仅有侧|只有|不含|空壳|歌词本|单卖|拆卖|签名|签绘|亲签|鞋带|t恤|冰箱贴|明信片\s*[\d(（共]|台版|港版|引进版|国版|美版|韩版|复刻|仿", re.I)
 
 
 BEST = re.compile(r"精选[集辑]|greatest ?hits|all ?time ?best|best ?album|ベスト(?:アルバム|盘)", re.I)
@@ -91,7 +93,7 @@ BESTISH = re.compile(r"best|ベスト|精选|hits|selection|collection|コレク
 SUFFIX = re.compile(r"([a-z]{3,})-([a-z])(?![a-z])")  # DIVA-F、DIVA-X 是两张
 UNOPENED = re.compile(r"未拆|未开封|全新")
 OPENED = re.compile(r"仅拆|已拆|拆封过|[几近]乎?全新|\d成新|中古|二手")
-RULES_V = 2         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
+RULES_V = 3         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
 
 
 def simp(s):
@@ -119,6 +121,26 @@ def has_alias(alias, title):
 def unopened(t):
     s = simp(t)
     return bool(UNOPENED.search(s)) and not OPENED.search(s)
+
+
+OBI_XY = re.compile(r"侧[标標封条]|側標|腰封|(?<![a-z])obi(?![a-z])|(?<!熱)(?<!携)帯", re.I)
+OBI_XY_NO = re.compile(r"(?:无|無|没有?|缺|不带|不含|少|丢)\s*(?:了|原装|日版)?\s*(?:侧[标標封条]|腰封|obi|帯)|(?:侧[标標封条]|腰封)\s*(?:缺|无|没|丢|不见|遗失)|帯\s*(?:なし|無|欠)", re.I)
+OBI_JP = re.compile(r"帯び?\s*(?:付|つき|あり|有|完備|[、・,/&+]|特典)|[・、&+]\s*帯(?![a-zぁ-ん一-鿿])")
+OBI_JP_NO = re.compile(r"帯\s*(?:は|が)?\s*(?:なし|無|欠|ない|ありません)")
+
+
+def obi_xy(t):
+    """闲鱼这件有没有侧封：y 有、n 没有、空 没写。全新未拆的当作有。"""
+    t = unicodedata.normalize("NFKC", t)
+    return "n" if OBI_XY_NO.search(t) else "y" if OBI_XY.search(t) or unopened(t) else ""
+
+
+def obi_jp(i):
+    """挖煤姬这件有没有侧封。你看过图点选的最准，其次看标题。"""
+    if i.get("obi"):
+        return i["obi"]
+    t = unicodedata.normalize("NFKC", i["title"])
+    return "n" if OBI_JP_NO.search(t) else "y" if OBI_JP.search(t) or re.search("新品|未開封", t + (i["tags"] or "")) else ""
 
 
 def used_jp(i):
@@ -409,7 +431,7 @@ class Finder:
                     continue
                 c.execute("INSERT OR IGNORE INTO product(key,seed_id,title,query,weight_g,added) VALUES(?,?,?,?,?,?)",
                              (d["key"], seed_id, x["title"], xy_query(x["title"], seed["alias"], d), weight(x["title"], d["ed"]), at))
-                c.execute("INSERT INTO item VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET jpy=excluded.jpy,title=excluded.title,img=excluded.img,tags=excluded.tags,key=excluded.key,last_seen=excluded.last_seen",
+                c.execute("INSERT INTO item(url,key,site,title,img,tags,jpy,first_seen,last_seen) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET jpy=excluded.jpy,title=excluded.title,img=excluded.img,tags=excluded.tags,key=excluded.key,last_seen=excluded.last_seen",
                           (x["url"], d["key"], x["site"], x["title"], x.get("img"), x.get("tags"), jpy, at, at))
 
     def add_xy(self, cards, key=None, seller=None):
@@ -476,7 +498,7 @@ class Finder:
         """配对规则更新后，把以前配好的重新核对一遍，不用再去闲鱼搜。"""
         if self.s.get("rules_v") == RULES_V:
             return
-        pool = {x["id"]: x for x in self.pool()}
+        pool = self.pool()
         with self.s.db() as c:
             for i in c.execute("SELECT i.url,i.key,i.title,p.seed_id,p.added,s.alias FROM item i JOIN product p ON p.key=i.key LEFT JOIN seed s ON s.id=p.seed_id").fetchall():
                 d = identify(i["title"], i["alias"] or "")
@@ -487,11 +509,18 @@ class Finder:
                     c.execute("INSERT OR IGNORE INTO nomatch SELECT ?,id FROM nomatch WHERE key=?", (d["key"], i["key"]))
                     c.execute("UPDATE product SET hidden=max(hidden,(SELECT hidden FROM product WHERE key=?)), alerted=max(alerted,(SELECT alerted FROM product WHERE key=?)) WHERE key=?", (i["key"], i["key"], d["key"]))
                     c.execute("UPDATE item SET key=? WHERE url=?", (d["key"], i["url"]))
+            no = {tuple(r) for r in c.execute("SELECT key,id FROM nomatch")}
             for p in c.execute("SELECT p.key,p.title,p.xy_json,s.alias FROM product p LEFT JOIN seed s ON s.id=p.seed_id WHERE p.xy_json<>'[]'").fetchall():
-                had = [pool[k["id"]] for k in json.loads(p["xy_json"]) if k["id"] in pool]
-                c.execute("UPDATE product SET xy_json=? WHERE key=?", (json.dumps(match(p["title"], p["alias"] or "", had), ensure_ascii=False), p["key"]))
+                c.execute("UPDATE product SET xy_json=? WHERE key=?", (json.dumps(match(p["title"], p["alias"] or "", [x for x in pool if (p["key"], x["id"]) not in no]), ensure_ascii=False), p["key"]))
         self.s.put("rules_v", RULES_V)
         self.price_waiting()
+
+    def set_obi(self, url, v):
+        """你看过商品图后点的：y 有侧封、n 没有、空 撤销。"""
+        if v not in ("", "y", "n"):
+            raise ValueError("侧封只能选有或没有")
+        with self.s.db() as c:
+            c.execute("UPDATE item SET obi=? WHERE url=?", (v, url))
 
     def hide(self, keys, on=True):
         with self.s.db() as c:
@@ -541,7 +570,7 @@ class Finder:
             ref, mid = reference(xs), median(xs)
             net = lambda cny: core.net_revenue({**w, "xy_price": cny}, f)
             jp = sorted(({"url": i["url"], "title": i["title"], "img": i["img"], "site": i["site"], "site_name": core.SITE.get(i["site"], i["site"]), "tags": i["tags"], "jpy": i["jpy"], "cny": round(i["jpy"] * f["rate"]),
-                          "landed": round(core.landed_cost(i["jpy"], i["site"], w, f), 1), "first_seen": i["first_seen"], "last_seen": i["last_seen"]} for i in items), key=lambda i: i["landed"])
+                          "landed": round(core.landed_cost(i["jpy"], i["site"], w, f), 1), "first_seen": i["first_seen"], "last_seen": i["last_seen"], "obi": obi_jp(i), "obi_set": bool(i["obi"])} for i in items), key=lambda i: i["landed"])
             cost, gain = jp[0]["landed"], net(ref["cny"]) - jp[0]["landed"] * (1 + f["risk"])
             sure = [k for k in xs if not odd(k, xs)]
             sold, on = [k for k in sure if k.get("sold")], [k for k in sure if not k.get("sold")]
@@ -552,6 +581,13 @@ class Finder:
             if unopened(ref["title"]) and used_jp(jp[0]):
                 safe *= USED_CUT
                 warn.append("闲鱼这件是全新未拆，你买到的是二手，多半卖不到这个价")
+            ob, theirs = jp[0]["obi"], obi_xy(ref["title"])
+            if theirs != "n" and (ob == "n" or not ob and theirs == "y" and not warn):
+                bare = [k["cny"] for k in sure if not k.get("sold") and obi_xy(k["title"]) == "n"]
+                safe = min([safe * OBI_CUT] + (bare if ob == "n" else []))
+                warn.append("挖煤姬这件没有侧封，要卖得便宜些" if ob == "n" else "闲鱼这件带侧封，挖煤姬没写有没有")
+            if ob != "y" and (y := next((i for i in jp if i["obi"] == "y" and i["jpy"] <= jp[0]["jpy"] * 1.5), None)):
+                warn.append(f"{y['jpy']:,} 日元那件带侧封")
             less = [k["cny"] for k in xs if k["resell"] and not k.get("sold") and ref["cny"] * 0.4 <= k["cny"] < ref["cny"] * 0.9]
             if len(less) > 1:
                 p *= 0.6
@@ -561,7 +597,7 @@ class Finder:
                         "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "sold_n": len(sold), "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
                         "mid": mid, "mid_net": round(net(mid), 1), "xy_id": ref["id"], "want": sum(k["want"] for k in xs), "boxed": len(g["items"]) - len(items),
                         "first_seen": max(i["first_seen"] for i in jp), "jp": jp[:15], "jp_n": len(jp), "xy_n": sum(not k.get("sold") for k in xs),
-                        "xy": [{**k, "img": imgs.get(k["id"]) or k["img"], "net": round(net(k["cny"]), 1), "odd": odd(k, xs)} for k in xs[:25]]})
+                        "xy": [{**k, "img": imgs.get(k["id"]) or k["img"], "net": round(net(k["cny"]), 1), "odd": odd(k, xs), "obi": obi_xy(k["title"])} for k in xs[:25]]})
         ok = [x for x in out if all_rows or any(not k["resell"] for k in x["xy"]) and x["profit"] >= r["min_profit"] and x["margin"] >= r["min_margin"]]
         return sorted(ok, key=lambda x: -x["score"])
 

@@ -115,6 +115,8 @@ function renderDetail(x) {
   renderDetail.key = x.key;
   renderDetail.last = p;
   const xyGood = x.xy.filter((i) => !i.odd), refSold = p.xy.sold;
+  const OBI = { y: "有侧封", n: "无侧封" };
+  const obi = h("p", { className: "obi" }, "侧封", ...["y", "n"].map((v) => h("button", { ariaPressed: p.jp.obi === v, title: "看过商品图后点一下，利润会按有没有侧封重算；再点一次撤销", onclick: () => { cur = x.key; act("/api/obi", { url: p.jp.url, v: p.jp.obi_set && p.jp.obi === v ? "" : v }); } }, v === "y" ? "有" : "没有")), h("small", {}, p.jp.obi_set ? "你确认过" : p.jp.obi ? "按标题判断" : "标题没写，看图后点"));
   const hero = (i, url, tag, price, sub) => [link({ className: "hero", href: url, title: "打开原商品" }, pic(i.img), h("i", {}, tag)), link({ className: "name", href: url }, i.title), h("p", { className: "price" }, price, h("small", {}, sub))];
   const row = (i, o) => h("li", { className: (o.on ? "on" : "") + (o.odd ? " odd" : "") },
     h("button", { className: "tag", title: "用这个价算利润", ariaPressed: o.on, onclick: () => { use = { ...use, ...o.use }; renderDetail(x); } }, o.price),
@@ -123,9 +125,9 @@ function renderDetail(x) {
   box.replaceChildren(
     h("div", { className: "compare" },
       h("div", { className: "side jpside" }, h("h3", {}, "挖煤姬", h("small", {}, `${x.jp_n} 件在售`)),
-        ...hero(p.jp, p.jp.url, p.jp === x.jp[0] ? "最便宜" : "你选的", yen(p.jp.jpy), ` ≈ ${cny(p.jp.cny)} · ${p.jp.site_name}`),
+        ...hero(p.jp, p.jp.url, p.jp === x.jp[0] ? "最便宜" : "你选的", yen(p.jp.jpy), ` ≈ ${cny(p.jp.cny)} · ${p.jp.site_name}`), obi,
         strip(x.jp.map((i) => ({ v: i.jpy, on: i === p.jp })), yen),
-        h("ul", { className: "links" }, ...x.jp.map((i) => row(i, { on: i === p.jp, url: i.url, id: i.url, use: { jp: i.url }, price: i.jpy.toLocaleString("zh-CN"), sub: [i.site_name, i.tags, ago(i.last_seen) + "还在"].filter(Boolean).join(" · ") })))),
+        h("ul", { className: "links" }, ...x.jp.map((i) => row(i, { on: i === p.jp, url: i.url, id: i.url, use: { jp: i.url }, price: i.jpy.toLocaleString("zh-CN"), sub: [i.site_name, OBI[i.obi], i.tags, ago(i.last_seen) + "还在"].filter(Boolean).join(" · ") })))),
       h("div", { className: "gain" },
         h("div", { className: "big" }, h("span", {}, "毛利"), h("b", { className: p.profit < 0 ? "minus" : "" }, cny(Math.round(p.profit)))),
         h("div", { className: "big rate" }, h("span", {}, "利润率"), h("b", { className: p.profit < 0 ? "minus" : "" }, pct(p.margin))),
@@ -133,9 +135,9 @@ function renderDetail(x) {
         proof(x),
         xyGood.length > 2 ? h("p", { className: "mid" }, `按闲鱼中位价 ${cny(x.mid)} 卖`, h("b", {}, `赚 ${cny(Math.round(p.mid))}`)) : h("p", { className: "mid warn" }, `闲鱼只有 ${xyGood.length} 件可参考，价格别太当真`)),
       h("div", { className: "side cnside" }, h("h3", {}, "闲鱼", h("small", {}, `${x.xy_n} 件在售 · ${ago(x.xy_at)}查`)),
-        ...hero(p.xy, p.xy.url, refSold ? "已卖出" : p.xy.id === x.xy_id ? "最便宜" : "你选的", cny(p.xy.cny), p.xy.want ? ` ${p.xy.want} 人想要` : ""),
+        ...hero(p.xy, p.xy.url, refSold ? "已卖出" : p.xy.id === x.xy_id ? "最便宜" : "你选的", cny(p.xy.cny), p.xy.want ? ` ${p.xy.want} 人想要` : ""), h("p", { className: "obi" }, "侧封", h("small", {}, OBI[p.xy.obi]?.replace("侧封", "") || "没写")),
         strip(x.xy.map((i) => ({ v: i.cny, on: i === p.xy, odd: i.odd })), cny),
-        h("ul", { className: "links" }, ...x.xy.map((i) => row(i, { on: i === p.xy, odd: i.odd, url: i.url, id: i.id, use: { xy: i.id }, price: cny(i.cny), sub: [i.sold && (i.sold > 1 ? "同行刚卖出" : "同行已卖出"), i.odd && (i.odd === "代购" ? "代购帖，不参考" : "低得不正常，不参考"), i.want && i.want + " 人想要"].filter(Boolean).join(" · ") }))))),
+        h("ul", { className: "links" }, ...x.xy.map((i) => row(i, { on: i === p.xy, odd: i.odd, url: i.url, id: i.id, use: { xy: i.id }, price: cny(i.cny), sub: [i.sold && (i.sold > 1 ? "同行刚卖出" : "同行已卖出"), i.odd && (i.odd === "代购" ? "代购帖，不参考" : "低得不正常，不参考"), OBI[i.obi], i.want && i.want + " 人想要"].filter(Boolean).join(" · ") }))))),
     h("div", { className: "acts" }, h("button", { className: "skip", onclick: () => hide(x) }, "不要这款", h("kbd", {}, "X")),
       h("button", { className: "primary", onclick: () => take(x) }, `放进箱子 · ${yen(p.jp.jpy)}`, h("kbd", {}, "B"))));
   [...box.querySelectorAll(".links")].forEach((n, i) => { n.scrollTop = scroll[i] || 0; });

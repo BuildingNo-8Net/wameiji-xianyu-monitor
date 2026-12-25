@@ -147,6 +147,25 @@ class FlowTest(Base):
         self.assertLess(x["safe"], x["profit"])
         self.assertEqual(len(x["warn"]), 2)
 
+    def test_obi_is_read_from_real_wording(self):
+        for t, v in (("日版CD 带侧标 盘面干净", "y"), ("已拆封，无侧标", "n"), ("98新 不带侧封", "n"), ("侧标不见了", "n"), ("YOASOBI 勇者 CD", ""), ("全新未拆 初回盘", "y"), ("附腰封", "y")):
+            self.assertEqual(D.obi_xy(t), v, t)
+        for t, v in (("【帯あり】ZIGAEXPERIENTIA CD", "y"), ("BLEACH CD（帯無し）", "n"), ("淋しい熱帯魚 CD", ""), ("【美品・帯付き】LEVEL5", "y"), ("CD 帯・歌詞付", "y"), ("Aimer CD", "")):
+            self.assertEqual(D.obi_jp({"title": t, "tags": "", "obi": ""}), v, t)
+
+    def test_missing_obi_lowers_the_safe_profit(self):
+        self.f.add_items(self.seed, [item("a", 1000)])
+        self.f.add_xy([xy(1, 300, "Aimer daydream 初回限定盘A CD+BD 带侧标")], self.key())
+        got = {}
+        for v in ("", "y", "n"):
+            self.f.set_obi("a", v)
+            got[v] = self.f.feed()[0]
+        self.assertEqual(got["y"]["safe"], got["y"]["profit"])
+        self.assertEqual(got["n"]["safe"], got[""]["safe"])
+        self.assertLess(got["n"]["safe"], got["y"]["safe"])
+        self.f.add_items(self.seed, [item("a", 1100)])  # 再次搜到时，你点过的要留着
+        self.assertEqual(self.f.feed()[0]["jp"][0]["obi"], "n")
+
     def test_only_reseller_posts_is_not_evidence(self):
         self.f.add_items(self.seed, [item("a", 1000)])
         self.f.add_xy([xy(1, 900, "日本代购 Aimer daydream 初回限定盘A CD+BD")], self.key())

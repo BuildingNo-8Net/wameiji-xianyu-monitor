@@ -392,6 +392,8 @@ def act(path, d):
         store.pick({**x, "sell": next((k["cny"] for k in x["xy"] if k["id"] == d.get("xy")), x["sell"])})
     elif path == "/api/hide":
         finder.hide(d["keys"], d.get("on", True))
+    elif path == "/api/obi":
+        finder.set_obi(str(d["url"]), str(d.get("v", "")))
     elif path == "/api/not-same":
         finder.not_same(d["keys"], str(d["id"]), d.get("on", True))
     elif path == "/api/seed":
