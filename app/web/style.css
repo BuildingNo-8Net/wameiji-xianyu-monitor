@@ -19,7 +19,7 @@ button, a.btn {
 button:hover, a.btn:hover { border-color: var(--ink); }
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .5; cursor: default; }
-.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.primary, a.btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
 .primary:hover { background: #37353b; }
 .quiet { border-color: transparent; background: none; color: var(--muted); font-weight: 400; padding: 6px 10px; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
