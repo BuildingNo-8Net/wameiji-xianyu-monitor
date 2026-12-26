@@ -1,0 +1,12 @@
+{
+  "name": "AI 闲鱼猎手 · Kuro",
+  "short_name": "Kuro",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f3f4",
+  "theme_color": "#f3f3f4",
+  "icons": [
+    { "src": "/icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/kuro-chibi.webp", "sizes": "640x640", "type": "image/webp" }
+  ]
+}

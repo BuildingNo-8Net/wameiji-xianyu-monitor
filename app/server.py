@@ -34,7 +34,7 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SITE_NAME = {"meruki": "挖煤姬", "xianyu": "闲鱼"}
 NEED = {"login": "需要重新登录", "captcha": "出现了安全验证"}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".webp": "image/webp", ".png": "image/png"}
+         ".webp": "image/webp", ".png": "image/png", ".webmanifest": "application/manifest+json"}
 OPEN_FILES = {"/style.css", "/kuro.webp", "/kuro-chibi.webp", "/icon.png"}  # 登录页要用，不含任何数据
 
 store = core.Store()
@@ -474,8 +474,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.file("index.html" if ok else "login.html")
         if not ok:
             return self.send(401, {"error": "请先登录"})
-        if u.path == "/app.js":
-            return self.file("app.js")
+        if u.path in ("/app.js", "/app.webmanifest"):
+            return self.file(u.path[1:])
         if u.path == "/api/profiles" and not self.public:  # 账号名只在本机显示
             try:
                 return self.send(200, {"profiles": profiles(), "now": store.get("profile")})

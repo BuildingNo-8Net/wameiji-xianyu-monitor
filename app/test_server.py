@@ -57,7 +57,7 @@ class ServerTest(unittest.TestCase):
 
     def test_everything_locked_without_login(self):
         self.assertIn("password", self.req("/")[1])
-        for p in ("/app.js", "/api/state", "/index.html", "/data/kuro.db", "/../server.py"):
+        for p in ("/app.js", "/app.webmanifest", "/api/state", "/index.html", "/data/kuro.db", "/../server.py"):
             self.assertEqual(self.req(p)[0], 401, p)
         for p in ("/api/check", "/api/fees", "/api/password", "/api/open-login", "/api/seed", "/api/rules", "/api/startup"):
             self.assertEqual(self.req(p, {"password": "hacked1"})[0], 401, p)
