@@ -85,6 +85,7 @@ RESELL = re.compile(r"代购|代購|代拍|日淘|煤炉|预定|预订|预售|�
 SOLD_BAD = re.compile(r"补差|补款|补拍|定金|尾款|运费|出票")  # 已售出里这些不是真实卖价
 LISTED = re.compile(r"[●■◆]|收录|收錄|曲目")  # 后面是曲名清单，不是商品名
 MANY = re.compile(r"价格如下|价格看图|价格见图|看图报价|看图问价|标价无效|全套\s*\d{3,}")  # 一个帖子卖好几张，不知道标的是哪张
+QUOTED = re.compile(r"[「《『]([^」》』]{2,30})[」》』]")  # 开头连着三个书名号，也是一帖多张
 XY_EXTRA = re.compile(r"周边|原画卡|大卡片|方卡|抽选券|应募券|小卡|卡贴|自制侧[标封]|侧[标封]\s*[单出]|是侧[标封]不|仅有侧|只有|不含|空壳|歌词本|单卖|拆卖|签名|签绘|亲签|鞋带|t恤|冰箱贴|明信片\s*[\d(（共]|台版|港版|引进版|国版|美版|韩版|复刻|仿|烧录|刻录|非原版", re.I)
 
 
@@ -94,7 +95,7 @@ SUFFIX = re.compile(r"([a-z]{3,})-([a-z])(?![a-z])")  # DIVA-F、DIVA-X 是两�
 UNOPENED = re.compile(r"未拆|未开封|全新")
 OPENED = re.compile(r"仅拆|已拆|拆封过|[几近]乎?全新|\d成新|中古|二手")
 TAKE = re.compile(r"arrange|アレンジ|remix|リミックス|piano|ピアノ|vocal|カラオケ|karaoke|instrumental", re.I)
-RULES_V = 4         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
+RULES_V = 5         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
 
 
 @functools.lru_cache(60000)
@@ -516,7 +517,7 @@ class Finder:
             if not f or f[0] != r["title"]:
                 t = r["title"]
                 both = "通常" in t and re.search("限定|初回", t)  # 两种版本写在一起，不知道标的是哪个的价
-                many = MANY.search(t) or not RESELL.search(t) and len(re.findall("通常[盘盤]", t)) > 1
+                many = MANY.search(t) or len({x.strip().lower() for x in QUOTED.findall(LISTED.split(t)[0][:60])}) > 2 or not RESELL.search(t) and len(re.findall("通常[盘盤]", t)) > 1
                 cut = LISTED.search(t, 10)
                 bad = both or many or core.BAD_XY.search(t) or XY_EXTRA.search(t) or r["sold"] and SOLD_BAD.search(t) or (core.XY_ACC.search(t) and not core.XY_FMT.search(t))
                 f = self._cards[r["id"]] = (t, None if bad else flat(t[:cut.start()] if cut else t), edition(t), back(t))

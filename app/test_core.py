@@ -339,7 +339,7 @@ class PeerTest(Base):
 
     def test_track_list_is_not_the_product(self):
         self.f.add_items(self.seed, [item("a", 1200)])
-        self.f.add_xy([xy(1, 900, "Aimer 精选专辑 日版CD+BD 初回限定 ●daydream ●ninelie"), xy(2, 300), xy(3, 500, "Aimer daydream 初回限定盘A CD+BD 日版 价格看图")])
+        self.f.add_xy([xy(1, 900, "Aimer 精选专辑 日版CD+BD 初回限定 ●daydream ●ninelie"), xy(2, 300), xy(3, 500, "Aimer daydream 初回限定盘A CD+BD 日版 价格看图"), xy(4, 250, "Aimer「daydream」「DAWN」「Penny Rain」初回限定盘A CD+BD")])
         self.f.price(self.key())
         self.assertEqual([k["cny"] for k in self.f.feed(True)[0]["xy"]], [300])
 
