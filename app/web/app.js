@@ -5,7 +5,7 @@ const yen = (n) => Math.round(n).toLocaleString("zh-CN") + " 日元";
 const cny = (n) => (n < 0 ? "−¥" : "¥") + Math.abs(Math.round(n * 10) / 10).toLocaleString("zh-CN");
 const ago = (s) => { const m = (Date.now() - new Date(s)) / 6e4; return m < 1 ? "刚刚" : m < 60 ? Math.floor(m) + " 分钟前" : m < 1440 ? Math.floor(m / 60) + " 小时前" : Math.floor(m / 1440) + " 天前"; };
 const pic = (src, cls) => (src ? h("img", { src, alt: "", loading: "lazy", className: cls || "" }) : h("span", { className: "noimg" }));
-const MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent), MOBILE = IOS || /Android/i.test(navigator.userAgent);
 /* 手机上：闲鱼换成 App 认得的网址，装了闲鱼会直接跳过去；挖煤姬没有公开的商品跳转网址，先弹出几种打开方式 */
 const link = ({ goods, ...props }, ...kids) => {
   if (!MOBILE) return h("a", { target: "_blank", rel: "noopener noreferrer", ...props }, ...kids);
@@ -22,13 +22,13 @@ async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
 }
 function openWays(url, title) {
-  const box = $("ways"), done = h("p", { className: "hint", role: "status" }, "点下面会复制商品名并打开微信。进挖煤姬小程序，粘贴到搜索框就能找这件。");
-  const copied = (ok) => { done.textContent = ok ? "商品名复制好了，到挖煤姬小程序的搜索框里粘贴。" : "没复制上，长按上面的商品名手动复制。"; };
-  box.replaceChildren(h("p", { className: "goods", lang: "ja" }, title), done,
-    h("a", { className: "btn primary", href: "weixin://", onclick: () => { copyText(title).then(copied); } }, "复制商品名并打开微信"),
-    h("button", { onclick: () => copyText(title).then(copied) }, "只复制商品名"),
+  const box = $("ways"), done = h("p", { className: "hint", role: "status" }, "复制商品名后打开挖煤姬 App，粘贴到搜索框就能找这件。");
+  const copied = (ok) => { done.textContent = ok ? "商品名复制好了，到挖煤姬 App 的搜索框里粘贴。" : "没复制上，长按上面的商品名手动复制。"; };
+  box.replaceChildren(...[h("p", { className: "goods", lang: "ja" }, title), done,
+    h("button", { className: "primary", onclick: () => copyText(title).then(copied) }, "复制商品名"),
+    IOS ? h("a", { className: "btn", href: "https://app.meruki.cn/", onclick: () => { copyText(title); } }, "复制并打开挖煤姬 App") : null,
     h("a", { className: "btn", href: url, target: "_blank", rel: "noopener noreferrer" }, "挖煤姬电脑版页面"),
-    h("button", { className: "quiet", onclick: () => box.close() }, "关闭"));
+    h("button", { className: "quiet", onclick: () => box.close() }, "关闭")].filter(Boolean));
   box.showModal();
 }
 const STAGES = [["want", "待下单"], ["bought", "已买"], ["listed", "已上架"], ["sold", "已卖出"]];
