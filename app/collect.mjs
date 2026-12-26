@@ -88,6 +88,7 @@ async function peer(page, id) {
     }
   } else if (d.captcha) status = "captcha";
   else if (d.login) status = "login";
+  if (live.length > head.live_n) { sold = [...live.slice(head.live_n), ...sold]; live = live.slice(0, head.live_n); } // 货少的卖家，在售的列完会接着列已售出的
   return { status, ...head, cards: [...live, ...sold.map((c) => ({ ...c, sold: true }))] };
 }
 

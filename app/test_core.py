@@ -282,6 +282,11 @@ class PeerTest(Base):
         self.visit([(3, 100, "日版CD 丙"), *old, (4, 100, "日版CD 翻得更深才看到的旧货")])
         self.assertEqual(self.p.rows()[0]["fresh"], 1)
 
+    def test_your_seller_needs_no_japan_word(self):
+        self.visit([(1, 290, "Mili Mag Mell 专辑 绝版首专"), (2, 300, "韩版 Mili Miracle Milk 专辑")])
+        self.p.learn()
+        self.assertEqual(list(self.seed_rows("hunt")), ["Mili Mag Mell"])
+
     def test_live_then_sold_is_fresh(self):
         self.visit([(1, 100, "日版CD 甲")], [(5, 150, "日版CD 丁")])
         self.visit([(1, 100, "日版CD 甲"), (5, 150, "日版CD 丁")])

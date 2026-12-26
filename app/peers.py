@@ -84,8 +84,9 @@ def jp_name(alias):
     return kana[0] if kana else next((a for a in han if a.translate(D.SIMP) != a), "") or (to_jp(han[0]) if han else "") or (al[0] if al else "")
 
 
-def japanese(title):
-    return bool(JAPAN.search(title)) and not OTHER.search(title) and not GOODS.search(title)
+def japanese(title, trust=False):
+    """trust：你自己加的卖家，标题里不写“日版”也算，写明别国版的照样不算。"""
+    return (trust or bool(JAPAN.search(title))) and not OTHER.search(title) and not GOODS.search(title)
 
 
 def artist_of(title):
@@ -106,7 +107,7 @@ class Peers:
         with self.s.db() as c:
             out = [dict(r) for r in c.execute("SELECT * FROM peer ORDER BY enabled DESC, last_run IS NULL, fresh DESC, sold_n DESC, seen_n DESC")]
             for p in out:
-                p["top"] = [dict(r) for r in c.execute("SELECT id,title,cny FROM xycard WHERE seller=? AND sold>0 AND cny BETWEEN 60 AND 3000 ORDER BY sold DESC, sold_at DESC, cny DESC LIMIT 40", (p["id"],)) if japanese(r["title"]) and MUSIC.search(r["title"])][:3]
+                p["top"] = [dict(r) for r in c.execute("SELECT id,title,cny FROM xycard WHERE seller=? AND sold>0 AND cny BETWEEN 60 AND 3000 ORDER BY sold DESC, sold_at DESC, cny DESC LIMIT 40", (p["id"],)) if japanese(r["title"], not p["auto"]) and MUSIC.search(r["title"])][:3]
         return out
 
     def save(self, d):
@@ -179,9 +180,9 @@ class Peers:
         """同行卖掉的东西 → 给已有范围加热度，没有的艺人和单品加进找货范围。"""
         since = (datetime.now(timezone.utc) - timedelta(days=SOLD_DAYS)).isoformat()
         with self.s.db() as c:
-            sold = [dict(r) for r in c.execute("SELECT x.*, p.name FROM xycard x LEFT JOIN peer p ON p.id=x.seller WHERE x.sold>0 AND x.seen>?", (since,))]
+            sold = [dict(r) for r in c.execute("SELECT x.*, p.name, p.auto FROM xycard x LEFT JOIN peer p ON p.id=x.seller WHERE x.sold>0 AND x.seen>?", (since,))]
             seeds = [dict(r) for r in c.execute("SELECT * FROM seed")]
-            sold = [r for r in sold if japanese(r["title"]) and MUSIC.search(r["title"]) and r["cny"] >= 20]
+            sold = [r for r in sold if japanese(r["title"], r["auto"] == 0) and MUSIC.search(r["title"]) and r["cny"] >= 20]
             heat, home = {}, {}
             artists = [s for s in seeds if s["alias"] and s["kind"] not in ("hunt", "want")]
             for r in sold:
