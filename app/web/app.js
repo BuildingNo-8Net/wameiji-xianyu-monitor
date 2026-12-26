@@ -31,8 +31,8 @@ function origin(url) {
 }
 function openWays(url, title) {
   const box = $("ways"), jp = origin(url), what = jp ? "商品链接" : "商品名";
-  const done = h("p", { className: "hint", role: "status" }, jp ? "打开 App 后，一般会问要不要代购这个链接的商品，点确定。没弹出来，就粘贴到搜索框。" : "这件没有日本原链接，打开 App 后把商品名粘贴到搜索框。");
-  const copied = (t) => (ok) => { done.textContent = ok ? `${t}复制好了，到挖煤姬 App 的搜索框里粘贴。` : "没复制上，长按上面的商品名手动复制。"; };
+  const done = h("p", { className: "hint", role: "status" }, jp ? "打开 App 后点一下搜索框，它会提示这件商品，点进去就是。没提示就粘贴搜索。" : "这件没有日本原链接，打开 App 后把商品名粘贴到搜索框。");
+  const copied = (t) => (ok) => { done.textContent = ok ? `${t}复制好了，到挖煤姬 App 里点一下搜索框，没提示就粘贴。` : "没复制上，长按上面的商品名手动复制。"; };
   box.replaceChildren(...[h("p", { className: "goods", lang: "ja" }, title), done,
     h("a", { className: "btn primary", href: "wameiji://main", onclick: () => { copyText(jp || title); } }, `复制${what}并打开挖煤姬`),
     IOS && h("a", { className: "btn", href: "https://app.meruki.cn/", onclick: () => { copyText(jp || title); } }, "上面打不开时点这个"),
