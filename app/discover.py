@@ -81,6 +81,9 @@ LETTER = re.compile(r"(?:盤|盘|版|限定|初回|type)[\s\-]*([a-d])(?![a-z]|-
 VARIANT = re.compile(r"live盘|deluxe|强盘", re.I)  # 同一张专辑的不同限定款
 NUM = re.compile(r"(?<![a-z])(?!(?:ps|cd|dvd|lp|bd|vol|no|disc|lv|type|season|blu-ray|ed|op|ver|part|disk|碟|图|盒|侧|箱|卷|第|全|约|共|出|剩|发)\s?\d)(?:[a-z]+|[ぁ-んァ-ヶー一-鿿])\s?([2-9])(?=\s|$|[\[(（【《》」』/])", re.I)  # THE BOOK 2、THE BOOK 3 是两张
 VOL = re.compile(r"(?:vol\.?|第|disc)\s*(\d+)", re.I)
+BIG = re.compile(r"[a-z]{2,}\s(?<!\bcd\s)(?<!\bdvd\s)(?<!\blp\s)(?<!\bvol\s)(?<!\bno\s)([1-9]\d)(?=\s|$|[\[(（【《》」』/])", re.I)  # HARDCORE SYNDROME 19、20 是两张
+ROMAN = {"II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10, "XI": 11, "XII": 12}
+ROMAN_AT = re.compile(r"(?<=[A-Za-z])\s(II|III|IV|VI|VII|VIII|IX|XI|XII|[VX](?!\s+[A-Za-z]))(?![A-Za-z0-9])")  # AD:PIANO VI、AD:PIANO X 是两张
 RESELL = re.compile(r"代购|代購|代拍|日淘|煤炉|预定|预订|预售|海淘|[【\[(（]\s*[预予][约約]")
 SOLD_BAD = re.compile(r"补差|补款|补拍|定金|尾款|运费|出票")  # 已售出里这些不是真实卖价
 LISTED = re.compile(r"[●■◆]|收录|收錄|曲目")  # 后面是曲名清单，不是商品名
@@ -95,7 +98,7 @@ SUFFIX = re.compile(r"([a-z]{3,})-([a-z])(?![a-z])")  # DIVA-F、DIVA-X 是两�
 UNOPENED = re.compile(r"未拆|未开封|全新")
 OPENED = re.compile(r"仅拆|已拆|拆封过|[几近]乎?全新|\d成新|中古|二手")
 TAKE = re.compile(r"arrange|アレンジ|remix|リミックス|piano|ピアノ|vocal|カラオケ|karaoke|instrumental", re.I)
-RULES_V = 5         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
+RULES_V = 6         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
 
 
 @functools.lru_cache(60000)
@@ -195,6 +198,13 @@ def named(s):
     return {w for w in out if len(w) > 3 and not re.search("限定|通常|初回|生产", w)}
 
 
+def serial(t):
+    """标题里的第几张：两位数的、罗马数字的，以及所有能当编号看的数字（拿来核对，不拿来认）。"""
+    t = unicodedata.normalize("NFKC", t)
+    loose = {str(ROMAN[x]) for x in re.findall(r"(?:XI{0,2}|IX|VI{0,3}|IV|I{2,3})(?![A-Za-z0-9])", t)}
+    return {"big": set(BIG.findall(t)), "rom": {str(ROMAN[x]) for x in ROMAN_AT.findall(t)}, "all": loose | set(re.findall(r"(?<!\d)[1-9]\d?(?!\d)", t))}
+
+
 def edition(t):
     s = simp(t)
     m = LETTER.search(s)
@@ -206,7 +216,7 @@ def edition(t):
         kind.discard("book")  # CD 附带的画册、设定集
     if VIDEO.search(s) and not AUDIO.search(s) and "game" not in kind:
         kind.add("video")
-    return {"limited": bool(LIMITED.search(s)) and "通常" not in s, "cls": cls, "letter": (m[1] or m[2]) if m else "", "vol": VOL.findall(s), "num": set(NUM.findall(s)), "sfx": dict(SUFFIX.findall(s)), "named": named(s), "variant": {v.lower() for v in VARIANT.findall(s)},
+    return {**serial(t), "limited": bool(LIMITED.search(s)) and "通常" not in s, "cls": cls, "letter": (m[1] or m[2]) if m else "", "vol": VOL.findall(s), "num": set(NUM.findall(s)), "sfx": dict(SUFFIX.findall(s)), "named": named(s), "variant": {v.lower() for v in VARIANT.findall(s)},
             "kind": kind, "plat": {{"psv": "vita", "ns": "switch"}.get(p, p) for p in PLATFORM.findall(s)}}
 
 
@@ -218,7 +228,9 @@ def same_edition(a, b):
         return False
     if a["cls"] and b["cls"] and a["cls"] != b["cls"] or a["plat"] and not a["plat"] & b["plat"]:
         return False
-    if a["num"] != b["num"]:
+    if a["num"] | a["rom"] != b["num"] | b["rom"] and (a["num"] != b["num"] or a["rom"] - b["all"] or b["rom"] - a["all"]):
+        return False
+    if a["big"] - b["all"]:  # 只查日本这边的：闲鱼标题里的两位数常常是价钱或成色
         return False
     if any(b["sfx"].get(k, v) != v for k, v in a["sfx"].items()):
         return False
@@ -289,7 +301,7 @@ def identify(title, alias=""):
     if all(w in WEAK for w in ws) or len(ws) > 14 or size < (4 if has_artist else 8) or not has_artist and len(ws) < 2 and size < 12:
         return None
     ed = edition(title)
-    tag = ("限" if ed["limited"] else "") + ed["cls"] + ed["letter"] + "".join(sorted(ed["kind"] | ed["plat"])) + "v".join(ed["vol"]) + "".join("#" + n for n in sorted(ed["num"])) + "".join(sorted(ed["named"] | ed["variant"])) + "".join(f"-{v}" for v in sorted(ed["sfx"].values()))
+    tag = ("限" if ed["limited"] else "") + ed["cls"] + ed["letter"] + "".join(sorted(ed["kind"] | ed["plat"])) + "v".join(ed["vol"]) + "".join("#" + n for n in sorted(ed["num"] | ed["big"] | ed["rom"])) + "".join(sorted(ed["named"] | ed["variant"])) + "".join(f"-{v}" for v in sorted(ed["sfx"].values()))
     return {"words": ws, "ed": ed, "key": f"{al[0] if al else ''}|{''.join(sorted(ws))}|{tag}"}
 
 
@@ -297,12 +309,12 @@ def xy_query(title, alias, ident):
     name = re.split(r"[|｜]", alias)[0].strip() if alias else ""
     ed = ident["ed"]
     tail = ("黑胶" if "lp" in ed["kind"] else "") + (" " + sorted(ed["plat"])[0] if ed["plat"] else "") + (" 限定" if ed["limited"] else "")
-    return " ".join([name, *ident["words"][:5], tail]).strip()[:60]
+    return " ".join([name, *ident["words"][:5], *sorted(ed["num"] | ed["big"] | (ed["rom"] if not {w.upper() for w in ident["words"][:5]} & ROMAN.keys() else set())), tail]).strip()[:60]
 
 
 def seed_query(seed):
     """去闲鱼先搜一次艺人：一页 30 件，能同时给很多商品定价，也知道闲鱼上到底有人卖什么。"""
-    if seed["kind"] == "hunt":
+    if seed["kind"] in ("hunt", "want"):
         return seed["label"]
     name, k = re.split(r"[|｜]", seed["alias"])[0].strip(), seed["keywords"]
     tail = "黑胶" if re.search("レコード|アナログ", k) else "限定版 游戏" if re.search("PS4|Vita|Switch", k, re.I) else "日版 限定 CD" if "限定" in k else "日版 CD"
@@ -374,8 +386,9 @@ class Finder:
                 kw = str(d.get("keywords", "")).strip()[:200]
                 if not kw:
                     raise ValueError("日文搜索词不能为空")
-                c.execute("INSERT INTO seed(label,keywords,alias) VALUES(?,?,?) ON CONFLICT(keywords) DO UPDATE SET enabled=1",
-                          (str(d.get("label") or kw).strip()[:60], kw, str(d.get("alias", "")).strip()[:200]))
+                want = str(d.get("want", "")).strip()[:80]  # 有人在求购的单品：不会因为几次没找到就停
+                c.execute("INSERT INTO seed(label,keywords,alias,kind,note) VALUES(?,?,?,?,?) ON CONFLICT(keywords) DO UPDATE SET enabled=1, kind=CASE WHEN excluded.kind<>'' THEN excluded.kind ELSE kind END, note=CASE WHEN excluded.note<>'' THEN excluded.note ELSE note END",
+                          (str(d.get("label") or kw).strip()[:60], kw, str(d.get("alias", "")).strip()[:200], "want" if want else "", want))
 
     def delete_seed(self, i):
         with self.s.db() as c:
@@ -383,7 +396,7 @@ class Finder:
 
     def hours(self, s, top):
         """多久搜一次：赚得最多的四分之一每 6 小时，出过利润的每天，同行卖得好的一天半，其余三天。"""
-        return 6 if s["value"] and s["value"] >= top else 20 if s["value"] > 1 or s["found"] else 20 if s["kind"] == "hunt" else 34 if s["heat"] >= 3 else 70
+        return 6 if s["value"] and s["value"] >= top else 20 if s["value"] > 1 or s["found"] else 20 if s["kind"] in ("hunt", "want") else 34 if s["heat"] >= 3 else 70
 
     def plan(self):
         """给页面看的范围表：附上多久搜一次。"""
@@ -400,7 +413,7 @@ class Finder:
         due = [s for s in l if s["last_run"] and late(s) >= 1]
         known = sorted((s for s in due if s["value"] > 1), key=lambda s: -s["value"] * min(late(s), 3))
         new = sorted((s for s in l if not s["last_run"]), key=lambda s: -s["heat"])
-        hunts, wide = [s for s in new if s["kind"] == "hunt"], [s for s in new if s["kind"] != "hunt"]
+        hunts, wide = [s for s in new if s["kind"] in ("hunt", "want")], [s for s in new if s["kind"] not in ("hunt", "want")]
         rest = sorted((s for s in due if s["value"] <= 1), key=lambda s: -late(s) - s["heat"] / 5)
         out = known[:n // 2]
         fresh = [s for pair in itertools.zip_longest(wide, hunts) for s in pair if s]  # 艺人和单品轮着来
@@ -567,6 +580,8 @@ class Finder:
                     c.execute("INSERT OR IGNORE INTO nomatch SELECT ?,id FROM nomatch WHERE key=?", (d["key"], i["key"]))
                     c.execute("UPDATE product SET hidden=max(hidden,(SELECT hidden FROM product WHERE key=?)), alerted=max(alerted,(SELECT alerted FROM product WHERE key=?)) WHERE key=?", (i["key"], i["key"], d["key"]))
                     c.execute("UPDATE item SET key=? WHERE url=?", (d["key"], i["url"]))
+                else:
+                    c.execute("UPDATE product SET query=? WHERE key=? AND title=?", (xy_query(i["title"], i["alias"] or "", d), i["key"], i["title"]))
             no = {tuple(r) for r in c.execute("SELECT key,id FROM nomatch")}
             for p in c.execute("SELECT p.key,p.title,p.xy_json,s.alias FROM product p LEFT JOIN seed s ON s.id=p.seed_id WHERE p.xy_json<>'[]'").fetchall():
                 c.execute("UPDATE product SET xy_json=? WHERE key=?", (json.dumps(match(p["title"], p["alias"] or "", [x for x in pool if (p["key"], x["id"]) not in no]), ensure_ascii=False), p["key"]))
@@ -672,7 +687,7 @@ class Finder:
                 got[x["seed_id"]] = got.get(x["seed_id"], 0) + x["score"]
             for i in ran:  # 这轮搜过的范围记一次成绩：新成绩占四成，旧成绩占六成
                 c.execute("UPDATE seed SET value=round(CASE WHEN runs=0 THEN ? ELSE value*0.6+?*0.4 END,1), runs=runs+1 WHERE id=?", (got.get(i, 0), got.get(i, 0), i))
-            c.execute("UPDATE seed SET enabled=0, note=note||'；搜了 '||runs||' 次没利润，自动停' WHERE kind<>'' AND enabled=1 AND runs>=CASE kind WHEN 'hunt' THEN 2 ELSE 3 END AND value<1 AND found=0")
+            c.execute("UPDATE seed SET enabled=0, note=note||'；搜了 '||runs||' 次没利润，自动停' WHERE kind NOT IN ('','want') AND enabled=1 AND runs>=CASE kind WHEN 'hunt' THEN 2 ELSE 3 END AND value<1 AND found=0")
             c.executemany("UPDATE product SET alerted=1 WHERE key=?", [(k,) for x in fresh for k in x["keys"]])
             old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
             c.execute("DELETE FROM item WHERE last_seen<?", (old,))

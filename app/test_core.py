@@ -367,6 +367,23 @@ class PeerTest(Base):
         self.assertEqual(len(got), 4)  # 每件约 ¥95，四件税额刚好在 50 元以内
         self.assertEqual(core.box_total([{**x, "site": "mercari", "extra_ship": 0} for x in got], f)["tax"], 0)
 
+    def test_two_digit_and_roman_volumes_differ(self):
+        jp = "【中古】同人音楽CDソフト AD：PIANO %s / DIVERSE SYSTEM"
+        hs = "HARDCORE SYNDROME %s / HARDCORE TANO*C 同人音楽CD"
+        for a, b, same in ((jp % "VI", "Diverse System AD:PIANO VI 同人CD", True), (jp % "X", "Diverse System AD:PIANO 10 同人CD", True), (jp % "VI", "Diverse System AD:PIANO X 同人CD", False),
+                           (jp % "VI", "Diverse System AD:PIANO 同人CD", False), (hs % "20", "HARDCORE TANO*C HARDCORE SYNDROME 20 同人CD 全新", True), (hs % "20", "HARDCORE TANO*C HARDCORE SYNDROME 19 同人CD", False)):
+            self.assertEqual(D.same_edition(D.edition(a), D.edition(b)), same, (a, b))
+        self.assertIn("20", D.xy_query(hs % "20", "", D.identify(hs % "20")))
+        self.assertNotEqual(D.identify(jp % "VI")["key"], D.identify(jp % "X")["key"])
+
+    def test_wanted_item_is_never_given_up(self):
+        self.f.save_seed({"label": "Lily Revolution", "keywords": "Lily Revolution CD", "want": "有人在收"})
+        s = next(x for x in self.f.plan() if x["label"] == "Lily Revolution")
+        self.assertEqual((s["kind"], s["hours"], D.seed_query(s)), ("want", 20, "Lily Revolution"))
+        for _ in range(4):
+            self.f.settle([s["id"]])
+        self.assertEqual(next(x for x in self.f.seeds() if x["id"] == s["id"])["enabled"], 1)
+
     def test_numbered_sequels_differ(self):
         a, b = (D.edition(f"YOASOBI THE BOOK {n} 完全生産限定盤") for n in (2, 3))
         self.assertFalse(D.same_edition(a, b))

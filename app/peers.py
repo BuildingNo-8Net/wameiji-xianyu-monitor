@@ -183,7 +183,7 @@ class Peers:
             seeds = [dict(r) for r in c.execute("SELECT * FROM seed")]
             sold = [r for r in sold if japanese(r["title"]) and MUSIC.search(r["title"]) and r["cny"] >= 20]
             heat, home = {}, {}
-            artists = [s for s in seeds if s["alias"] and s["kind"] != "hunt"]
+            artists = [s for s in seeds if s["alias"] and s["kind"] not in ("hunt", "want")]
             for r in sold:
                 r["w"] = (3 if r["sold"] == 2 else 1) * min(2, r["cny"] / 80)
                 for s in artists:
@@ -192,7 +192,7 @@ class Peers:
                         at = min(D.flat(r["title"]).find(a) % 999 for a in D.alias_list(s["alias"]))  # 标题里写在最前面的才是主角
                         if at < home.get(r["id"], (999,))[0]:
                             home[r["id"]] = (at, s)
-            c.execute("UPDATE seed SET heat=0 WHERE kind<>'hunt'")
+            c.execute("UPDATE seed SET heat=0 WHERE kind NOT IN ('hunt','want')")
             c.executemany("UPDATE seed SET heat=? WHERE id=?", [(round(v, 1), k) for k, v in heat.items()])
             room = {k: n - c.execute("SELECT count(*) FROM seed WHERE enabled=1 AND kind=?", (k,)).fetchone()[0] for k, n in (("hunt", MAX_HUNTS), ("artist", MAX_ARTISTS))}
 
