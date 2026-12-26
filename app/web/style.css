@@ -136,7 +136,7 @@ tr.off td:nth-child(n+2):nth-last-child(n+2) { opacity: .5; }
 .siteline { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); } #sites { margin-bottom: 14px; }
 .ok { color: var(--muted); } .bad { color: var(--red); font-weight: 600; }
 .row { display: flex; gap: 8px; margin-top: 10px; } .row input { flex: 1; }
-.fees { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin: 14px 0 18px; } .fees small { color: var(--muted); }
+.fees { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin: 14px 0 18px; } .fees small { color: var(--muted); } .fees select { display: block; width: 100%; }
 label > span { display: block; font-size: 13px; margin-bottom: 4px; } label input:not([type=checkbox]) { width: 100%; }
 .search input, td input { width: auto; }
 .tick { display: flex; gap: 8px; align-items: center; } .tick span { margin: 0; font-size: 14px; }
@@ -183,3 +183,4 @@ label > span { display: block; font-size: 13px; margin-bottom: 4px; } label inpu
 #start .primary { padding: 12px 22px; }
 @media (max-width: 1180px) { #start { grid-template-columns: minmax(0, 560px); } #start > img { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.tips { flex-basis: 100%; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 22px; } .tips small { flex-basis: 100%; color: var(--muted); }

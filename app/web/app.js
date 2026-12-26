@@ -131,7 +131,7 @@ function renderDetail(x) {
       h("div", { className: "gain" },
         h("div", { className: "big" }, h("span", {}, "毛利"), h("b", { className: p.profit < 0 ? "minus" : "" }, cny(Math.round(p.profit)))),
         h("div", { className: "big rate" }, h("span", {}, "利润率"), h("b", { className: p.profit < 0 ? "minus" : "" }, pct(p.margin))),
-        h("dl", {}, ...[["挖煤姬买价", cny(p.jp.cny)], ["运费和手续费", cny(Math.round(p.jp.landed - p.jp.cny))], ["到手成本", cny(Math.round(p.jp.landed)), 1], [refSold ? "同行卖出价" : "闲鱼挂价", cny(p.xy.cny)], ["折价扣费后到手", cny(Math.round(p.xy.net)), 1], ["风险预留", cny(Math.round(p.jp.landed * x.risk))]].map(([k, v, b]) => h("div", { className: b ? "sum1" : "" }, h("dt", {}, k), h("dd", {}, v)))),
+        h("dl", {}, ...[["挖煤姬买价", cny(p.jp.cny)], ["运费、手续费和税", cny(Math.round(p.jp.landed - p.jp.cny))], ["到手成本", cny(Math.round(p.jp.landed)), 1], [refSold ? "同行卖出价" : "闲鱼挂价", cny(p.xy.cny)], ["折价扣费后到手", cny(Math.round(p.xy.net)), 1], ["风险预留", cny(Math.round(p.jp.landed * x.risk))]].map(([k, v, b]) => h("div", { className: b ? "sum1" : "" }, h("dt", {}, k), h("dd", {}, v)))),
         proof(x),
         xyGood.length > 2 ? h("p", { className: "mid" }, `按闲鱼中位价 ${cny(x.mid)} 卖`, h("b", {}, `赚 ${cny(Math.round(p.mid))}`)) : h("p", { className: "mid warn" }, `闲鱼只有 ${xyGood.length} 件可参考，价格别太当真`)),
       h("div", { className: "side cnside" }, h("h3", {}, "闲鱼", h("small", {}, `${x.xy_n} 件在售 · ${ago(x.xy_at)}查`)),
@@ -188,17 +188,19 @@ function renderBox() {
   const add = (k) => rows.reduce((n, p) => n + (p[k] || 0), 0);
   const stat = (t, v, hot) => h("div", { className: hot ? "hot" : "" }, h("span", {}, t), h("b", {}, v));
   const full = rows.filter((p) => p.sold_cny != null && p.paid_cny != null);
-  const stats = stage === "want" ? [stat("整箱估计赚", cny(b.profit), 1), stat("件数", b.n), stat("商品价", yen(b.jpy)), stat("总重", (b.weight / 1000).toFixed(2) + " kg"), stat("到手总成本", cny(b.cost))]
+  const stats = stage === "want" ? [stat("整箱估计赚", cny(b.profit), 1), stat("件数", b.n), stat("商品价", yen(b.jpy)), stat("总重", (b.weight / 1000).toFixed(2) + " kg"), stat("运费和加固", cny(b.ship)), stat("税", b.tax ? cny(b.tax) : "免"), stat("到手总成本", cny(b.cost))]
     : stage === "sold" ? [stat("实际赚", full.length ? cny(full.reduce((n, p) => n + p.sold_cny - p.paid_cny, 0)) : "—", 1), stat("当时估计", cny(full.reduce((n, p) => n + p.profit, 0))), stat("算进来的", `${full.length} / ${rows.length} 件`)]
       : [stat("估计赚", cny(add("profit")), 1), stat("件数", rows.length), stat("实付合计", cny(add("paid_cny")))];
   const to = (state, t) => { const ids = sel; act("/api/picks", { ids, state }, `${ids.length} 件改为${t}`, () => act("/api/picks", { ids, state: stage })); picked.clear(); };
   const next = STAGES[i + 1], prev = STAGES[i - 1], what = picked.size ? `选中的 ${picked.size} 件` : "全部";
   $("boxSum").replaceChildren(rows.length ? h("div", { className: "card sum" }, ...stats, h("div", { className: "batch" },
+    stage === "want" ? h("button", { title: "从机会最好的往下拿，到要交税或运费跳档为止", onclick: fill }, "帮我配满") : null,
     stage === "want" ? h("button", { onclick: () => copy(rows.filter((p) => sel.includes(p.id))) }, "复制链接") : null,
     prev && picked.size ? h("button", { onclick: () => to(...prev) }, "退回" + prev[1]) : null,
-    next ? h("button", { className: "primary", onclick: () => to(...next) }, `${what}标为${next[1]}`) : null)) : "");
+    next ? h("button", { className: "primary", onclick: () => to(...next) }, `${what}标为${next[1]}`) : null),
+    stage === "want" && b.tips?.length ? h("p", { className: "tips" }, ...b.tips.map((t) => h("span", {}, t)), h("small", {}, "这箱各走法的运费：" + b.routes.map((r) => `${r.name} ${cny(r.cny)}`).join("，"))) : null) : "");
   const put = (p, k) => (v) => act("/api/picks", { ids: [p.id], [k]: v });
-  $("boxList").replaceChildren(!rows.length ? h("div", { className: "card empty" }, h("p", {}, q ? "没有符合筛选的商品。" : stage === "want" ? "箱子还是空的。在发现页按 B 把商品放进来。" : "这里还没有商品。")) :
+  $("boxList").replaceChildren(!rows.length ? h("div", { className: "card empty" }, h("p", {}, q ? "没有符合筛选的商品。" : stage === "want" ? "箱子还是空的。在发现页按 B 把商品放进来，或者让 Kuro 先配一箱，你再删改。" : "这里还没有商品。"), !q && stage === "want" && data.feed.length ? h("button", { className: "primary", onclick: fill }, "帮我配一箱") : null) :
     h("div", { className: "card scroll" }, h("table", {},
       h("thead", {}, h("tr", {}, h("th", {}, h("input", { type: "checkbox", ariaLabel: "全选", checked: picked.size === rows.length, onchange: (e) => { picked = new Set(e.target.checked ? rows.map((p) => p.id) : []); renderBox(); } })), h("th"), h("th", {}, "商品"),
         h("th", { className: "num" }, "日元价"), h("th", { className: "num" }, "估重 g"), h("th", { className: "num" }, "卖价 ¥"),
@@ -213,6 +215,13 @@ function renderBox() {
           h("td", { className: "num" }, h("b", {}, cny(real ? p.sold_cny - p.paid_cny : p.profit)), h("small", {}, real ? "实际" : "估计")),
           h("td", {}, h("button", { className: "quiet", onclick: () => { if (stage === "want" || confirm(`从记录里删除「${p.name}」？删除后不能恢复。`)) act("/api/unpick", { ids: [p.id] }, stage === "want" ? "拿出箱子了" : "删除了", stage === "want" ? () => act("/api/pick", { url: p.url }) : null); } }, stage === "want" ? "拿出" : "删除")));
       })))));
+}
+async function fill() {
+  try {
+    const r = await api("/api/fill", {});
+    await load();
+    toast(`放进了 ${r.urls.length} 件，卖价按稳妥的填。下单前逐件看图`, () => act("/api/unpick", { urls: r.urls }));
+  } catch (e) { toast(e.message); }
 }
 async function copy(rows) {
   const text = rows.map((p) => `${p.name}\t${p.jpy} 日元\t${p.url}`).join("\n");
@@ -256,7 +265,7 @@ function renderSet() {
   $("site").replaceChildren(data.url ? link({ href: data.url }, data.url.replace("https://", "")) : "现在只能在这台电脑上打开，不用密码。想在手机上看，照项目说明里的「公网访问」配置一次。");
   $("pwForm").hidden = $("pwHint").hidden = !data.url;
   $("logout").hidden = !data.public; $("quit").hidden = data.public;
-  if (!dirty.has("feeForm")) $("fees").replaceChildren(...data.fees.map((f) => h("label", {}, h("span", {}, f.label), h("input", { name: f.key, type: "number", step: "any", min: 0, value: f.value, required: true }), h("small", { className: "hint" }, f.note))));
+  if (!dirty.has("feeForm")) $("fees").replaceChildren(...data.fees.map((f) => h("label", {}, h("span", {}, f.label), f.options ? h("select", { name: f.key }, ...f.options.map((t, i) => h("option", { value: i, selected: i === f.value }, t))) : h("input", { name: f.key, type: "number", step: "any", min: 0, value: f.value, required: true }), h("small", { className: "hint" }, f.note))));
 }
 for (const id of ["feeForm", "ruleForm"]) $(id).oninput = (e) => { if (e.target.name) dirty.add(id); };
 $("feeForm").onsubmit = (e) => { e.preventDefault(); dirty.delete("feeForm"); act("/api/fees", Object.fromEntries(new FormData(e.target)), "费用保存了，利润已重算"); };

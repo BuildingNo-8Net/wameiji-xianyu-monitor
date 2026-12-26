@@ -373,7 +373,7 @@ def snapshot(public):
     return {"app": web_version(), "state": state, "public": public, "url": store.get("public_url"), "sites": store.get("sites", {}), "rules": finder.rules(), "startup": STARTUP.exists(), "setup": {"ready": ready(), "ego": bool(ego())},
             "feed": finder.feed(), "waiting": finder.waiting(), "seeds": finder.plan(), "peers": rivals.rows(),
             "picks": picks, "box": core.box_total([p for p in picks if p["state"] == "want"], f),
-            "fees": [{"key": k, "label": v[1], "note": v[2], "value": f[k]} for k, v in core.DEFAULT_FEES.items()]}
+            "fees": [{"key": k, "label": v[1], "note": v[2], "value": f[k], **({"options": core.ROUTES} if k == "route" else {})} for k, v in core.DEFAULT_FEES.items()]}
 
 
 def act(path, d):
@@ -390,6 +390,13 @@ def act(path, d):
         if not x:
             raise ValueError("商品已经不在列表里，刷新后再试")
         store.pick({**x, "sell": next((k["cny"] for k in x["xy"] if k["id"] == d.get("xy")), x["sell"])})
+    elif path == "/api/fill":
+        got = finder.fill([p for p in store.picks() if p["state"] == "want"])
+        if not got:
+            raise ValueError("没有合适的能再放了：要么已经到交税线、2 kg 或 10 件，要么剩下的不够稳妥")
+        for x in got:
+            store.pick({**x, "site": x["jp"][0]["site"], "img": x["jp"][0]["img"], "sell": x["safe_sell"]})  # 卖价按稳妥的填
+        return {"urls": [x["url"] for x in got]}
     elif path == "/api/hide":
         finder.hide(d["keys"], d.get("on", True))
     elif path == "/api/obi":
@@ -409,7 +416,7 @@ def act(path, d):
     elif path == "/api/startup":
         set_startup(bool(d["on"]))
     elif path == "/api/unpick":
-        store.unpick(d.get("ids", []), d.get("url"))
+        store.unpick(d.get("ids", []), d.get("url"), d.get("urls", []))
     elif path == "/api/picks":
         store.update_picks(d["ids"], d)
     elif path == "/api/fees":

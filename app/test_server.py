@@ -142,13 +142,13 @@ class ServerTest(unittest.TestCase):
         cli.DB, cli.on = Path(self.tmp.name) / "new" / "kuro.db", lambda: None
         try:
             server.store.put("profile", "Profile 9")
-            server.store.save_fees({"intl_per_kg": 77})
+            server.store.save_fees({"wrap_jpy": 77})
             cli.copy(server.store.path, Path(self.tmp.name) / "b.db")
             for _ in range(2):  # 第二次恢复时，原来的数据要另存
                 r = cli.restore(Path(self.tmp.name) / "b.db")
             self.assertTrue(Path(r["old_saved_as"]).exists())
             new = core.Store(cli.DB)
-            self.assertEqual(new.fees()["intl_per_kg"], 77)
+            self.assertEqual(new.fees()["wrap_jpy"], 77)
             self.assertIsNone(new.get("profile"))
             (Path(self.tmp.name) / "x.db").write_bytes(b"")
             self.assertRaises(ValueError, cli.restore, Path(self.tmp.name) / "x.db")

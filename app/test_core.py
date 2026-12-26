@@ -35,21 +35,28 @@ class Base(unittest.TestCase):
 
 
 class CostTest(Base):
-    def test_cost_matches_pilot_box(self):
-        # 试点箱表格里 Aimer 1400 日元：落地 ¥95.1，利润 ¥61.3
-        f, w = self.s.fees(), {"xy_price": 205, "weight_g": 180, "extra_ship": 0}
-        self.assertAlmostEqual(core.landed_cost(1400, "paypay", w, f), 95.1, delta=0.2)
-        self.assertAlmostEqual(core.profit(1400, "paypay", w, f), 61.3, delta=0.3)
-        self.assertAlmostEqual(core.landed_cost(1400, "rakuten", w, f) - core.landed_cost(1400, "mercari", w, f), 450 * f["rate"], delta=0.01)
+    def test_cost_follows_published_fees(self):
+        f = {**self.s.fees(), "rate": 0.043}
+        self.assertEqual([core.proxy_jpy(*a) for a in ((1400, "mercari"), (8000, "mercari"), (20000, "mercari"), (1000, "surugaya"), (3000, "surugaya"))], [200, 240, 300, 50, 90])
+        self.assertEqual([core.jp_ship(*a, f) for a in ((1400, "mercari"), (1400, "surugaya"), (1500, "surugaya"), (1400, "rakuten"))], [0, 440, 0, 450])
+        self.assertEqual([core.freight_jpy(g, r) for g, r in ((500, 0), (1890, 0), (3200, 0), (1890, 1), (1890, 2), (2500, 3))], [800, 1500, 2970, 3400, 2200, 3650])
+        # 1400 日元的 CD：(1400+200)×0.043 加 13% 税，再摊 180 g 的运费和加固
+        cd = {"weight_g": 180, "title": "Aimer CD"}
+        self.assertAlmostEqual(core.landed_cost(1400, "paypay", cd, f), 1600 * 0.043 * 1.13 + 180 * 1800 * 0.043 / 1590, delta=0.01)
+        self.assertGreater(core.landed_cost(1400, "paypay", {**cd, "title": "Aimer LP"}, f), core.landed_cost(1400, "paypay", cd, f))
+        self.assertGreater(core.landed_cost(1400, "paypay", cd, {**f, "own_per_kg": 90}), core.landed_cost(1400, "paypay", cd, f))
 
-    def test_full_box_matches_average_model(self):
-        f = self.s.fees()
-        picks = [{"jpy": 1000, "weight_g": f["box_goods_g"] / 5, "extra_ship": 0, "sell": 200, "site": "mercari"} for _ in range(5)]
-        one = core.profit(1000, "mercari", {**picks[0], "xy_price": 200}, f)
-        self.assertAlmostEqual(core.box_total(picks, f)["profit"], one * 5, delta=1)
+    def test_box_tax_and_limits(self):
+        f = {**self.s.fees(), "rate": 0.04}
+        box = lambda n, jpy: core.box_total([{"jpy": jpy, "weight_g": 130, "extra_ship": 0, "sell": 200, "site": "mercari", "title": "CD"}] * n, f)
+        self.assertEqual(box(4, 1800)["tax"], 0)             # 320 元 × 13% = 41.6，免征
+        self.assertEqual(box(5, 1800)["tax"], 52)            # 过了 50 元就全额交
+        self.assertEqual(box(12, 300)["ship"], round((1500 + 300 + 200) * 0.04))  # 第 11 件起每件 100 日元合单费
+        self.assertTrue(any("2000" in t for t in box(12, 5000)["tips"]))
+        self.assertEqual(core.box_total([], f)["tips"], [])
 
     def test_bad_input_rejected(self):
-        for bad in ({"rate": 0}, {"rate": "nan"}, {"proxy_jpy": -1}):
+        for bad in ({"rate": 0}, {"rate": "nan"}, {"wrap_jpy": -1}, {"route": 4}, {"route": 0.5}):
             self.assertRaises(ValueError, self.s.save_fees, bad)
         for bad in ({"every": 5}, {"min_jpy": 9000}, {"start": 24}, {"max_jpy": "x"}):
             self.assertRaises(ValueError, self.f.save_rules, bad)
@@ -57,8 +64,24 @@ class CostTest(Base):
 
 class MatchTest(unittest.TestCase):
     def same(self, jp, cn, alias="Aimer"):
-        pool = [{"id": "1", "title": cn, "cny": 100, "want": 0, "img": "", "flat": D.flat(cn), "ed": D.edition(cn)}]
+        pool = [{"id": "1", "title": cn, "cny": 100, "want": 0, "img": "", "flat": D.flat(cn), "ed": D.edition(cn), "back": D.back(cn)}]
         return bool(D.match(jp, alias, pool))
+
+    def test_truncated_title_matched_backwards(self):
+        for jp, cn, al in (
+            ("akiko mood indigo CD", "日版 SACD 首版 akiko 菊地晶子 Mood Ind", ""),
+            ("MONGOL800 MESSAGE CD アルバム モンパチ", "MONGOL800《MESSAGE》日版CD", "MONGOL800"),
+        ):
+            self.assertTrue(self.same(jp, cn, al), jp)
+        for jp, cn, al in (
+            ("【中古】 Akiko (Jazz) アキコ / Mood Swings 【SACD】", "日版 SACD 首版 akiko 菊地晶子 Mood Ind", ""),
+            ("back number / スーパースター【CD】", "日本潮牌高街BACK NUMBER插画师联名款长袖T恤", ""),
+            ("【中古】キャラカード Ado/A トレーディングカード 「CD 初夏」 封入特典", "Ado《初夏》日版CD", "Ado"),
+            ("米津玄師 LOST CORNER 映像盤(CD+BD)", "米津玄师 LOST CORNER 通常盘 日版 CD", "米津玄师|米津玄師"),
+            ("Summer Pockets REFLECTION BLUE EDM Arrange Album CD", "Summer Pockets REFLECTION BLUE 主题曲CD", "Summer Pockets"),
+            ("Aimer Walpurgis CD+Blu-ray 未開封", "Aimer Walpurgis 通常盘 CD", "Aimer"),
+        ):
+            self.assertFalse(self.same(jp, cn, al), jp)
 
     def test_same_item(self):
         for jp, cn, al in (
@@ -325,6 +348,24 @@ class PeerTest(Base):
         self.f.add_xy([xy(1, 900, "Aimer daydream 初回限定盘A CD+BD 日版 四张均为拆封 不拆出"), xy(2, 300)])
         self.f.price(self.key())
         self.assertEqual([k["cny"] for k in self.f.feed(True)[0]["xy"]], [300])
+
+    def test_unsearched_goods_queue_by_usual_price(self):
+        """没瞄到同款的，按这个艺人在闲鱼的中位价估：便宜的先查，不值得的排最后。"""
+        self.f.add_items(self.seed, [item("a", 5900, "Aimer DAWN 初回限定盤A CD"), item("b", 900, "Aimer sleepless nights 初回限定盤A CD")])
+        self.f.add_xy([xy(i, 150 + i, f"Aimer 其他专辑{n} 初回限定盘 CD") for i, n in enumerate("甲乙丙")])
+        self.assertEqual(["sleepless" in p["query"] for p in self.f.next_products(9)], [True, False])
+
+    def test_fill_stops_before_tax(self):
+        names = ["daydream", "sleepless nights", "Penny Rain", "Sun Dance", "Midnight Sun", "After Dark", "Walpurgis"]
+        self.f.add_items(self.seed, [item(n, 2000, f"Aimer {n} 初回限定盤 CD") for n in names])
+        self.f.add_xy([xy(i, 400, f"Aimer {n} 初回限定盘 CD 日版", 300) for i, n in enumerate(names)])
+        with self.s.db() as c:
+            keys = [r[0] for r in c.execute("SELECT key FROM product")]
+        for k in keys:
+            self.f.price(k)
+        got, f = self.f.fill([]), self.s.fees()
+        self.assertEqual(len(got), 4)  # 每件约 ¥95，四件税额刚好在 50 元以内
+        self.assertEqual(core.box_total([{**x, "site": "mercari", "extra_ship": 0} for x in got], f)["tax"], 0)
 
     def test_numbered_sequels_differ(self):
         a, b = (D.edition(f"YOASOBI THE BOOK {n} 完全生産限定盤") for n in (2, 3))
