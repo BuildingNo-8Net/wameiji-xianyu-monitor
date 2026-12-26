@@ -141,6 +141,9 @@ tr.off td:nth-child(n+2):nth-last-child(n+2) { opacity: .5; }
 label > span { display: block; font-size: 13px; margin-bottom: 4px; } label input:not([type=checkbox]) { width: 100%; }
 .search input, td input { width: auto; }
 .tick { display: flex; gap: 8px; align-items: center; } .tick span { margin: 0; font-size: 14px; }
+#ways { width: 100%; max-width: 480px; margin: auto auto 0; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); border: 0; border-radius: var(--r) var(--r) 0 0; background: var(--paper); color: var(--ink); }
+#ways[open] { display: grid; gap: 10px; } #ways::backdrop { background: rgba(25, 24, 27, .45); }
+#ways .goods { font-weight: 600; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; } #ways .hint { margin: 0 0 4px; } #ways .btn, #ways button { min-height: 46px; } #ways textarea { position: absolute; opacity: 0; }
 #toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 90px); display: flex; gap: 14px; align-items: center; background: var(--ink); color: #fff; border-radius: var(--r); padding: 8px 10px 8px 16px;
   box-shadow: 0 6px 24px rgba(25, 24, 27, .22); opacity: 0; visibility: hidden; transition: transform .38s var(--ease), opacity .2s, visibility .2s; z-index: 9; max-width: 92vw; }
 #toast.on { transform: translate(-50%, 0); opacity: 1; visibility: visible; } #toast button { background: none; border-color: rgba(255, 255, 255, .4); color: #fff; padding: 4px 12px; }

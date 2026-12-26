@@ -5,7 +5,39 @@ const yen = (n) => Math.round(n).toLocaleString("zh-CN") + " 日元";
 const cny = (n) => (n < 0 ? "−¥" : "¥") + Math.abs(Math.round(n * 10) / 10).toLocaleString("zh-CN");
 const ago = (s) => { const m = (Date.now() - new Date(s)) / 6e4; return m < 1 ? "刚刚" : m < 60 ? Math.floor(m) + " 分钟前" : m < 1440 ? Math.floor(m / 60) + " 小时前" : Math.floor(m / 1440) + " 天前"; };
 const pic = (src, cls) => (src ? h("img", { src, alt: "", loading: "lazy", className: cls || "" }) : h("span", { className: "noimg" }));
-const link = (props, ...kids) => h("a", { target: "_blank", rel: "noopener noreferrer", ...props }, ...kids);
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent), MOBILE = IOS || /Android/i.test(navigator.userAgent);
+/* 手机上：闲鱼换成 App 认得的网址，装了闲鱼会直接跳过去；挖煤姬没有公开的商品跳转网址，先弹出几种打开方式 */
+const link = ({ goods, ...props }, ...kids) => {
+  if (!MOBILE) return h("a", { target: "_blank", rel: "noopener noreferrer", ...props }, ...kids);
+  const u = props.href, id = u.match(/goofish\.com\/item\?id=(\d+)/)?.[1], who = u.match(/goofish\.com\/personal\?userId=(\d+)/)?.[1];
+  if (id) return h("a", { ...props, href: "https://h5.m.goofish.com/item?id=" + id }, ...kids);
+  if (who) return h("a", { ...props, href: "https://pages.goofish.com/sharexy?bft=personal&bfp=" + encodeURIComponent(JSON.stringify({ userId: who })) }, ...kids);
+  if (/meruki\.cn\/mall\//.test(u)) return h("a", { ...props, onclick: (e) => { e.preventDefault(); openWays(u, goods || props.title || ""); } }, ...kids);
+  return h("a", { target: "_blank", rel: "noopener noreferrer", ...props }, ...kids);
+};
+/* 挖煤姬商品网址 → 日本原页面。认不出的平台返回空 */
+function japan(url) {
+  const [, site, raw] = url.match(/mall\/(\w+)\/detail\/([^/?]+)/) || [], id = decodeURIComponent(raw || "");
+  const text = /^(?:[0-9a-f]{2}){12,}$/.test(id) ? id.replace(/../g, (x) => String.fromCharCode(parseInt(x, 16))) : id;
+  if (/^https:\/\//.test(text)) return text;
+  return site === "mercari" && /^m\d+$/.test(id) ? "https://jp.mercari.com/item/" + id : site === "rakuma" ? "https://item.fril.jp/" + id : site === "paypay" && /^z\d+$/.test(id) ? "https://paypayfleamarket.yahoo.co.jp/item/" + id : "";
+}
+async function copyText(t) {
+  const n = h("textarea", { value: t, readOnly: true }); $("ways").append(n); n.select(); n.setSelectionRange(0, t.length);
+  const ok = document.execCommand("copy"); n.remove(); // 先用当场就能复制完的老办法：下一步马上要跳去 App，等不了
+  if (ok) return true;
+  try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
+}
+function openWays(url, title) {
+  const box = $("ways"), jp = japan(url), done = h("p", { className: "hint", role: "status" }, IOS ? "点下面会先复制商品名，再打开挖煤姬。到搜索框里粘贴就能找到这件。" : "先复制商品名，再打开挖煤姬，到搜索框里粘贴就能找到这件。");
+  const copied = (ok) => { done.textContent = ok ? "商品名复制好了，到挖煤姬的搜索框里粘贴。" : "没复制上，长按上面的商品名手动复制。"; };
+  box.replaceChildren(h("p", { className: "goods", lang: "ja" }, title), done,
+    IOS ? h("a", { className: "btn primary", href: "https://app.meruki.cn/", onclick: () => { copyText(title).then(copied); } }, "复制商品名并打开挖煤姬") : h("button", { className: "primary", onclick: () => copyText(title).then(copied) }, "复制商品名"),
+    jp ? h("a", { className: "btn", href: jp, target: "_blank", rel: "noopener noreferrer" }, "看日本原页面") : null,
+    h("a", { className: "btn", href: url, target: "_blank", rel: "noopener noreferrer" }, "挖煤姬电脑版页面"),
+    h("button", { className: "quiet", onclick: () => box.close() }, "关闭"));
+  box.showModal();
+}
 const STAGES = [["want", "待下单"], ["bought", "已买"], ["listed", "已上架"], ["sold", "已卖出"]];
 const VIEWS = ["find", "box", "range", "set"];
 
@@ -131,7 +163,7 @@ function renderDetail(x) {
   const xyGood = x.xy.filter((i) => !i.odd), refSold = p.xy.sold;
   const OBI = { y: "有侧封", n: "无侧封" };
   const obi = h("p", { className: "obi" }, "侧封", ...["y", "n"].map((v) => h("button", { ariaPressed: p.jp.obi === v, title: "看过商品图后点一下，利润会按有没有侧封重算；再点一次撤销", onclick: () => { cur = x.key; act("/api/obi", { url: p.jp.url, v: p.jp.obi_set && p.jp.obi === v ? "" : v }); } }, v === "y" ? "有" : "没有")), h("small", {}, p.jp.obi_set ? "你确认过" : p.jp.obi ? "按标题判断" : "标题没写，看图后点"));
-  const hero = (i, url, tag, price, sub) => [link({ className: "hero", href: url, title: "打开原商品" }, pic(i.img), h("i", {}, tag)), link({ className: "name", href: url }, i.title), h("p", { className: "price" }, price, h("small", {}, sub))];
+  const hero = (i, url, tag, price, sub) => [link({ className: "hero", href: url, title: "打开原商品", goods: i.title }, pic(i.img), h("i", {}, tag)), link({ className: "name", href: url, goods: i.title }, i.title), h("p", { className: "price" }, price, h("small", {}, sub))];
   const row = (i, o) => h("li", { className: (o.on ? "on" : "") + (o.odd ? " odd" : "") },
     h("button", { className: "tag", title: "用这个价算利润", ariaPressed: o.on, onclick: () => { use = { ...use, ...o.use }; renderDetail(x); } }, o.price),
     link({ href: o.url, title: i.title }, pic(i.img), h("span", {}, h("span", { className: "t" }, clean(i.title)), h("small", {}, o.sub))),
@@ -240,7 +272,7 @@ function renderBox() {
       h("tbody", {}, ...rows.map((p) => {
         const real = p.sold_cny != null && p.paid_cny != null;
         return h("tr", { className: "item" }, h("td", {}, h("input", { type: "checkbox", ariaLabel: "选中 " + p.name, checked: picked.has(p.id), onchange: (e) => { e.target.checked ? picked.add(p.id) : picked.delete(p.id); renderBox(); } })),
-          h("td", {}, pic(p.img)), h("td", { className: "what" }, link({ href: p.url }, p.name), h("small", {}, `${p.site_name} · ${p.title}`)),
+          h("td", {}, pic(p.img)), h("td", { className: "what" }, link({ href: p.url, goods: p.title || p.name }, p.name), h("small", {}, `${p.site_name} · ${p.title}`)),
           cell("日元价", numCell(p.jpy, put(p, "jpy"), "日元价")), cell("估重 g", numCell(p.weight_g, put(p, "weight_g"), "估重")), cell("卖价 ¥", numCell(p.sell, put(p, "sell"), "卖价")),
           stage === "want" ? null : cell("实付 ¥", numCell(p.paid_cny, put(p, "paid_cny"), "实付成本", "估 " + p.cost)),
           stage === "sold" ? cell("实收 ¥", numCell(p.sold_cny, put(p, "sold_cny"), "实收", "填实收")) : null,
