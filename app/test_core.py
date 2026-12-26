@@ -285,7 +285,12 @@ class PeerTest(Base):
     def test_your_seller_needs_no_japan_word(self):
         self.visit([(1, 290, "Mili Mag Mell 专辑 绝版首专"), (2, 300, "韩版 Mili Miracle Milk 专辑")])
         self.p.learn()
-        self.assertEqual(list(self.seed_rows("hunt")), ["Mili Mag Mell"])
+        self.assertEqual(list(self.seed_rows("shop")), ["Mili Mag Mell"])
+
+    def test_your_seller_live_goods_count_too(self):
+        self.visit([], [(1, 500, "Mili Millennium Mother 通常版 有侧")])
+        self.p.learn()
+        self.assertEqual(self.seed_rows("shop")["Mili Millennium Mother"]["note"], "同行甲在售 ¥500")
 
     def test_live_then_sold_is_fresh(self):
         self.visit([(1, 100, "日版CD 甲")], [(5, 150, "日版CD 丁")])
@@ -296,12 +301,12 @@ class PeerTest(Base):
         self.visit([(1, 148, "日版 首版 DECO*27《GHOST》初音未来专辑CD"), (2, 146, "日版 正版 Hitorie ヒトリエ HOWLS 通常盘"), (3, 200, "美版 正版 Taylor Swift Fearless CD"),
                     (4, 900, "专拍"), (5, 128, "Aimer Walpurgis 日版 初回限定盘 CD"), (6, 90, "东方神起 日版CD 甲"), (7, 90, "东方神起《乙》日版CD"), (8, 90, "东方神起 丙 日版CD")])
         self.p.learn()
-        hunts = self.seed_rows("hunt")
+        hunts = self.seed_rows("shop")  # 自己加的卖家
         self.assertEqual(set(hunts), {"DECO*27 GHOST", "Hitorie ヒトリエ HOWLS", "Aimer Walpurgis"})
         self.assertEqual(self.seed_rows("artist")["东方神起"]["keywords"], "東方神起 CD 限定")
         self.assertGreater(next(s for s in self.f.seeds() if s["label"] == "Aimer")["heat"], 0)
         self.p.learn()
-        self.assertEqual(len(self.seed_rows("hunt")), 3)
+        self.assertEqual(len(self.seed_rows("shop")), 3)
 
     def test_sold_price_is_evidence_but_live_price_leads(self):
         self.f.add_items(self.seed, [item("a", 1200)])
@@ -380,6 +385,17 @@ class PeerTest(Base):
             self.assertEqual(D.same_edition(D.edition(a), D.edition(b)), same, (a, b))
         self.assertIn("20", D.xy_query(hs % "20", "", D.identify(hs % "20")))
         self.assertNotEqual(D.identify(jp % "VI")["key"], D.identify(jp % "X")["key"])
+
+    def test_boxed_game_is_the_game_itself(self):
+        jp, al = "【中古】WindowsXP Rewrite[初回限定版]", "Rewrite|罚抄"
+        self.f.save_seed({"label": "Rewrite 初回限定版", "keywords": "Rewrite 初回限定版 key", "alias": al})
+        sid = next(s["id"] for s in self.f.seeds() if s["label"] == "Rewrite 初回限定版")
+        self.f.add_items(sid, [item("rw", 3200, title=jp)])
+        names = ["全新未拆 Key社 罚抄 Rewrite 初回限定版", "Rewrite 初回限定版 特典挂画", "Rewrite Harvest festa 初回限定版", "PSV Rewrite 初回限定版", "Rewrite 原声 CD 初回限定版", "Key Rewrite 通常版"]
+        self.f.add_xy([xy(i, 300, t) for i, t in enumerate(names, 1)])
+        self.assertEqual([x["title"] for x in D.match(jp, al, self.f.pool())], names[:1])
+        self.assertEqual(D.xy_query(jp, al, D.identify(jp, al)), "Rewrite 初回限定版")
+        self.assertIsNone(D.identify("Aimer 初回限定盤 CD", "Aimer"))
 
     def test_wanted_item_is_never_given_up(self):
         self.f.save_seed({"label": "Lily Revolution", "keywords": "Lily Revolution CD", "want": "有人在收"})

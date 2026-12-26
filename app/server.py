@@ -28,7 +28,7 @@ import peers
 PORT = int(os.environ.get("KURO_PORT") or 8790)
 PUBLIC_PORT = PORT + 1
 WEB = core.HERE / "web"
-SEEDS_PER_RUN, XY_PER_RUN, PEERS_PER_RUN, XY_SEEDS = 24, 20, 2, 8  # 每轮在挖煤姬、闲鱼搜几次，看几个同行主页，低频读取；闲鱼的次数里最多几次用来搜艺人
+SEEDS_PER_RUN, XY_PER_RUN, PEERS_PER_RUN, XY_SEEDS = 36, 20, 2, 8  # 每轮在挖煤姬、闲鱼搜几次，看几个同行主页，低频读取；闲鱼的次数里最多几次用来搜艺人
 SESSION_DAYS = 30
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SITE_NAME = {"meruki": "挖煤姬", "xianyu": "闲鱼"}

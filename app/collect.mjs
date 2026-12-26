@@ -61,12 +61,22 @@ const SITES = {
   },
 };
 
-// 读一个同行主页：昵称、在售和已售出。只滚动几屏，不翻到底。
-async function peer(page, id) {
+// 读一个同行主页：昵称、在售和已售出。只滚动几屏；deep 是你自己加的卖家第一次细看，多翻一些，翻不动了就停。
+async function peer(page, id, deep = 0) {
   await page.goto("https://www.goofish.com/personal?userId=" + id);
   let status = "ok";
   try { await page.waitForFunction(() => document.querySelector("a[href*='item?id=']") && /已售出/.test(document.body.innerText), undefined, { timeout: 20000 }); } catch { status = "timeout"; }
-  const down = (n) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) { scrollTo(0, document.body.scrollHeight); await new Promise((r) => setTimeout(r, 900 + Math.random() * 700)); } }, n);
+  const down = async (n) => { // 一屏一次：页面里单次运行最多 15 秒
+    for (let i = 0, had = 0, still = 0; i < n && still < 3; i++) {
+      const now = await page.evaluate(async () => {
+        scrollTo(0, document.body.scrollHeight);
+        await new Promise((r) => setTimeout(r, 900 + Math.random() * 700));
+        return document.querySelectorAll("a[href*='item?id=']").length;
+      });
+      still = now > had ? 0 : still + 1;
+      had = now;
+    }
+  };
   const head = await page.evaluate(() => {
     const t = document.body.innerText, num = (re) => Number(t.match(re)?.[1] || 0);
     return { name: (document.title.match(/^(.*)_闲鱼/) || [])[1] || "", live_n: num(/在售\s*(\d+)/), sold_n: num(/已售出\s*(\d+)/) };
@@ -74,14 +84,14 @@ async function peer(page, id) {
   let live = [], sold = [];
   const d = await page.evaluate(SITES.xianyu.read);
   if (status === "ok") {
-    await down(3);
+    await down(deep || 3);
     live = (await page.evaluate(SITES.xianyu.read)).cards;
     if (head.sold_n) {
       const first = live[0]?.id;
       await page.evaluate(() => [...document.querySelectorAll("div,span")].filter((x) => /^已售出\s*\d*$/.test((x.innerText || "").trim())).pop()?.click());
       try {
         await page.waitForFunction((id) => { const a = document.querySelector("a[href*='item?id=']"); return a && !a.href.includes("id=" + id); }, first, { timeout: 10000 });
-        await down(4);
+        await down(deep || 4);
         const had = new Set(live.map((c) => c.id));
         sold = (await page.evaluate(SITES.xianyu.read)).cards.filter((c) => !had.has(c.id));
       } catch { status = "timeout"; }
@@ -110,7 +120,7 @@ async function lane(site) {
     let status = "ok", cards = [], more = {};
     try {
       if (site === "meruki") { ({ status, cards } = await direct(w, page, !i)); throw null; }
-      if (w.peer) { ({ status, cards, ...more } = await peer(page, w.peer)); throw null; }
+      if (w.peer) { ({ status, cards, ...more } = await peer(page, w.peer, w.deep)); throw null; }
       await page.goto(SITES.xianyu.url(w));
       try { await page.waitForFunction(SITES.xianyu.ready, undefined, { timeout: 20000 }); } catch { status = "timeout"; }
       if (status === "ok") await page.evaluate(async () => { // 图片滚到才加载

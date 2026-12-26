@@ -10,7 +10,7 @@ import discover as D
 
 SOLD_DAYS = 90      # 同行卖出的记录留多久
 MAX_PEERS = 24      # 自动认的同行最多几个
-MAX_HUNTS, MAX_ARTISTS = 80, 30   # 同时开着的“单品”“艺人”范围上限
+MAX_HUNTS, MAX_ARTISTS, MAX_SHOP = 80, 30, 160   # 同时开着的“单品”“艺人”范围上限，还有你自己加的卖家的货
 HUNT_CNY = 80       # 卖出价到这个数才值得专门去日本找
 
 SCHEMA = """
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS peer(
 """
 JAPAN = re.compile(r"日版|日本版|日本盘|日专|日本首版|初回|限定盘|限定盤|期间生产|[ぁ-んァ-ヶ]")
 OTHER = re.compile(r"美版|欧版|英版|德版|法国版|法版|韩版|台版|港版|引进版|国版|大陆版|印尼版|租赁|宣传盘|见本")
-MUSIC = re.compile(r"cd|lp|黑胶|专辑|单曲|ost|原声|blu-?ray|蓝光|(?<![a-z])bd(?![a-z])|dvd|初回|限定盘|限定盤|通常盘|通常盤", re.I)
+MUSIC = re.compile(r"cd|lp|黑胶|专辑|单曲|ost|原声|blu-?ray|蓝光|(?<![a-z])bd(?![a-z])|dvd|初回|限定盘|限定盤|通常[盘盤版]", re.I)
 GOODS = re.compile(r"ps[1-5]?\s?游戏|游戏机|amiibo|手办|杂志|月号|画册|出票|门票|演唱会票|会员|胸牌|海报|卡片|应援|运费|补款|补差|补拍|定金|尾款|合集|套装出")
 JUNK = re.compile(r"专拍|专用|现货|全新|未拆封?|仅拆|拆封|首版|正版|正规|保正|特价|直输盘|日本本土版?|日本|日版|日专|美品|带侧标?|无侧标?|侧标|初回带?|通常|限定|完全|期间|生产|盘|版|绝版|稀有|包邮|唱片|黑胶|彩胶|专辑|单曲|双碟装?|单碟|碟|配件齐全?|主题曲|主题歌|片头曲|片尾曲|插曲|动画|动漫|剧场|原声带?|音乐|乐队|视觉系|周年|纪念|收藏|二手|成色|品相|特典|年"
                   r"|(?<![a-z])(?:\d?cd|\d?dvd|\d?lp|\d?bd|blu-?ray|ost|op|ed|tv|ep|sacd|vol|disc|the best|feat|ver)(?![a-z])", re.I)
@@ -184,7 +184,7 @@ class Peers:
             seeds = [dict(r) for r in c.execute("SELECT * FROM seed")]
             sold = [r for r in sold if japanese(r["title"], r["auto"] == 0) and MUSIC.search(r["title"]) and r["cny"] >= 20]
             heat, home = {}, {}
-            artists = [s for s in seeds if s["alias"] and s["kind"] not in ("hunt", "want")]
+            artists = [s for s in seeds if s["alias"] and s["kind"] not in ("hunt", "want", "shop")]
             for r in sold:
                 r["w"] = (3 if r["sold"] == 2 else 1) * min(2, r["cny"] / 80)
                 for s in artists:
@@ -193,9 +193,9 @@ class Peers:
                         at = min(D.flat(r["title"]).find(a) % 999 for a in D.alias_list(s["alias"]))  # 标题里写在最前面的才是主角
                         if at < home.get(r["id"], (999,))[0]:
                             home[r["id"]] = (at, s)
-            c.execute("UPDATE seed SET heat=0 WHERE kind NOT IN ('hunt','want')")
+            c.execute("UPDATE seed SET heat=0 WHERE kind NOT IN ('hunt','want','shop')")
             c.executemany("UPDATE seed SET heat=? WHERE id=?", [(round(v, 1), k) for k, v in heat.items()])
-            room = {k: n - c.execute("SELECT count(*) FROM seed WHERE enabled=1 AND kind=?", (k,)).fetchone()[0] for k, n in (("hunt", MAX_HUNTS), ("artist", MAX_ARTISTS))}
+            room = {k: n - c.execute("SELECT count(*) FROM seed WHERE enabled=1 AND kind=?", (k,)).fetchone()[0] for k, n in (("hunt", MAX_HUNTS), ("artist", MAX_ARTISTS), ("shop", MAX_SHOP))}
 
             # 新艺人：在已售出里至少出现 3 次
             names = {}
@@ -213,8 +213,16 @@ class Peers:
                 c.execute("INSERT OR IGNORE INTO seed(label,keywords,alias,kind,heat,note) VALUES(?,?,?,'artist',?,?)", (name, kw, alias, round(w, 1), note))
 
             # 单品：卖出价够高、名字日本卖家也看得懂的，直接去日本找这一件
+            # 你自己加的卖家，在售的也算：他们肯进货，就说明这件有赚头
+            live = [dict(r) for r in c.execute("SELECT x.*, p.name, p.auto FROM xycard x JOIN peer p ON p.id=x.seller WHERE p.auto=0 AND p.enabled=1 AND x.sold=0 AND x.seen>?", (since,))]
+            for r in live:
+                r["w"] = min(2, r["cny"] / 80) * (0.5 + min(1, r["want"] / 50))
+                near = [(D.flat(r["title"]).find(a) % 999, s) for s in artists for a in D.alias_list(s["alias"]) if D.has_alias(s["alias"], r["title"])]
+                if near:
+                    home[r["id"]] = min(near, key=lambda x: x[0])
+            live = [r for r in live if japanese(r["title"], True) and MUSIC.search(r["title"])]
             hunts = []
-            for r in sold:
+            for r in sold + live:
                 ws, s = tokens(r["title"]), home.get(r["id"], (0, None))[1]
                 if r["cny"] < HUNT_CNY or D.RESELL.search(r["title"]):
                     continue
@@ -225,12 +233,10 @@ class Peers:
                 who = jp_name(s["alias"]) if s else ""
                 rest = [w for w in rest if w not in ("レコード", "アナログ")]
                 kw = " ".join([who, *rest[:3 if who else 4], "レコード" if re.search("黑胶|LP", r["title"], re.I) else "CD"]).strip()
-                hunts.append((r["w"] * r["cny"], " ".join([who, *rest[:3 if who else 4]]).strip()[:60], kw[:100], s["alias"] if s else "", r["w"], f"{r['name'] or '同行'}卖出 ¥{r['cny']:g}"))
-            n = 0
-            for _, label, kw, alias, w, note in sorted(hunts, reverse=True):
-                if n >= room["hunt"]:
-                    break
-                n += c.execute("INSERT OR IGNORE INTO seed(label,keywords,alias,kind,heat,note) VALUES(?,?,?,'hunt',?,?)", (label, kw, alias, round(w, 1), note)).rowcount
+                hunts.append((r["w"] * r["cny"], " ".join([who, *rest[:3 if who else 4]]).strip()[:60], kw[:100], s["alias"] if s else "", r["w"], f"{r['name'] or '同行'}{'卖出' if r['sold'] else '在售'} ¥{r['cny']:g}", "hunt" if r["auto"] else "shop"))
+            for _, label, kw, alias, w, note, kind in sorted(hunts, reverse=True):
+                if room[kind] > 0:
+                    room[kind] -= c.execute("INSERT OR IGNORE INTO seed(label,keywords,alias,kind,heat,note) VALUES(?,?,?,?,?,?)", (label, kw, alias, kind, round(w, 1), note)).rowcount
 
 
 def chance(sold_new, sold_old, want, live_n, comps):
