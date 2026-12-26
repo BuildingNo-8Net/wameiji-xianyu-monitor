@@ -10,7 +10,7 @@ import discover as D
 
 SOLD_DAYS = 90      # 同行卖出的记录留多久
 MAX_PEERS = 24      # 自动认的同行最多几个
-MAX_HUNTS, MAX_ARTISTS, MAX_SHOP = 80, 30, 160   # 同时开着的“单品”“艺人”范围上限，还有你自己加的卖家的货
+MAX_HUNTS, MAX_ARTISTS, MAX_SHOP = 80, 30, 220   # 同时开着的“单品”“艺人”范围上限，还有你自己加的卖家的货
 HUNT_CNY = 80       # 卖出价到这个数才值得专门去日本找
 
 SCHEMA = """
