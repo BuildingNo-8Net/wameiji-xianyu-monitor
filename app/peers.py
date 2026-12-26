@@ -195,6 +195,8 @@ class Peers:
                             home[r["id"]] = (at, s)
             c.execute("UPDATE seed SET heat=0 WHERE kind NOT IN ('hunt','want','shop')")
             c.executemany("UPDATE seed SET heat=? WHERE id=?", [(round(v, 1), k) for k, v in heat.items()])
+            if c.execute("SELECT count(*) FROM seed WHERE enabled=1 AND kind='shop'").fetchone()[0] >= MAX_SHOP:  # 满了：只是在售、搜过三次都没利润的先让位
+                c.execute("UPDATE seed SET enabled=0, note=note||'；先让位给别的' WHERE kind='shop' AND enabled=1 AND runs>=3 AND value<1 AND found=0 AND note LIKE '%在售%'")
             room = {k: n - c.execute("SELECT count(*) FROM seed WHERE enabled=1 AND kind=?", (k,)).fetchone()[0] for k, n in (("hunt", MAX_HUNTS), ("artist", MAX_ARTISTS), ("shop", MAX_SHOP))}
 
             # 新艺人：在已售出里至少出现 3 次
