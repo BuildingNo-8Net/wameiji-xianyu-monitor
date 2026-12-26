@@ -15,13 +15,6 @@ const link = ({ goods, ...props }, ...kids) => {
   if (/meruki\.cn\/mall\//.test(u)) return h("a", { ...props, onclick: (e) => { e.preventDefault(); openWays(u, goods || props.title || ""); } }, ...kids);
   return h("a", { target: "_blank", rel: "noopener noreferrer", ...props }, ...kids);
 };
-/* 挖煤姬商品网址 → 日本原页面。认不出的平台返回空 */
-function japan(url) {
-  const [, site, raw] = url.match(/mall\/(\w+)\/detail\/([^/?]+)/) || [], id = decodeURIComponent(raw || "");
-  const text = /^(?:[0-9a-f]{2}){12,}$/.test(id) ? id.replace(/../g, (x) => String.fromCharCode(parseInt(x, 16))) : id;
-  if (/^https:\/\//.test(text)) return text;
-  return site === "mercari" && /^m\d+$/.test(id) ? "https://jp.mercari.com/item/" + id : site === "rakuma" ? "https://item.fril.jp/" + id : site === "paypay" && /^z\d+$/.test(id) ? "https://paypayfleamarket.yahoo.co.jp/item/" + id : "";
-}
 async function copyText(t) {
   const n = h("textarea", { value: t, readOnly: true }); $("ways").append(n); n.select(); n.setSelectionRange(0, t.length);
   const ok = document.execCommand("copy"); n.remove(); // 先用当场就能复制完的老办法：下一步马上要跳去 App，等不了
@@ -29,11 +22,10 @@ async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
 }
 function openWays(url, title) {
-  const box = $("ways"), jp = japan(url), done = h("p", { className: "hint", role: "status" }, IOS ? "点下面会先复制商品名，再打开挖煤姬。到搜索框里粘贴就能找到这件。" : "先复制商品名，再打开挖煤姬，到搜索框里粘贴就能找到这件。");
+  const box = $("ways"), done = h("p", { className: "hint", role: "status" }, IOS ? "点下面会先复制商品名，再打开挖煤姬。到搜索框里粘贴就能找到这件。" : "先复制商品名，再打开挖煤姬，到搜索框里粘贴就能找到这件。");
   const copied = (ok) => { done.textContent = ok ? "商品名复制好了，到挖煤姬的搜索框里粘贴。" : "没复制上，长按上面的商品名手动复制。"; };
   box.replaceChildren(h("p", { className: "goods", lang: "ja" }, title), done,
     IOS ? h("a", { className: "btn primary", href: "https://app.meruki.cn/", onclick: () => { copyText(title).then(copied); } }, "复制商品名并打开挖煤姬") : h("button", { className: "primary", onclick: () => copyText(title).then(copied) }, "复制商品名"),
-    jp ? h("a", { className: "btn", href: jp, target: "_blank", rel: "noopener noreferrer" }, "看日本原页面") : null,
     h("a", { className: "btn", href: url, target: "_blank", rel: "noopener noreferrer" }, "挖煤姬电脑版页面"),
     h("button", { className: "quiet", onclick: () => box.close() }, "关闭"));
   box.showModal();
