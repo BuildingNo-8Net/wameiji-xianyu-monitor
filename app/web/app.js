@@ -21,13 +21,23 @@ async function copyText(t) {
   if (ok) return true;
   try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
 }
+/* 挖煤姬商品 → 日本原链接。它的 App 能认复制来的这种链接，直接找到那一件；没有原链接的平台返回空 */
+function origin(url) {
+  const [, site, raw] = url.match(/mall\/(\w+)\/detail\/([^/?]+)/) || [], id = decodeURIComponent(raw || "");
+  const text = site !== "rakuma" && /^(?:[0-9a-f]{2}){12,}$/.test(id) ? id.replace(/../g, (x) => String.fromCharCode(parseInt(x, 16))) : id, m = text.match(/mercari\.com\/jp\/items\/(m\d+)/)?.[1] || (site === "mercari" && /^m\d+$/.test(id) ? id : "");
+  if (m) return "https://jp.mercari.com/item/" + m;
+  if (/^https:\/\//.test(text)) return text;
+  return site === "rakuma" ? "https://item.fril.jp/" + id : site === "paypay" && /^z\d+$/.test(id) ? "https://paypayfleamarket.yahoo.co.jp/item/" + id : "";
+}
 function openWays(url, title) {
-  const box = $("ways"), done = h("p", { className: "hint", role: "status" }, "复制商品名后打开挖煤姬 App，粘贴到搜索框就能找这件。");
-  const copied = (ok) => { done.textContent = ok ? "商品名复制好了，到挖煤姬 App 的搜索框里粘贴。" : "没复制上，长按上面的商品名手动复制。"; };
+  const box = $("ways"), jp = origin(url), what = jp ? "商品链接" : "商品名";
+  const done = h("p", { className: "hint", role: "status" }, jp ? "打开 App 后，一般会问要不要代购这个链接的商品，点确定。没弹出来，就粘贴到搜索框。" : "这件没有日本原链接，打开 App 后把商品名粘贴到搜索框。");
+  const copied = (t) => (ok) => { done.textContent = ok ? `${t}复制好了，到挖煤姬 App 的搜索框里粘贴。` : "没复制上，长按上面的商品名手动复制。"; };
   box.replaceChildren(...[h("p", { className: "goods", lang: "ja" }, title), done,
-    h("button", { className: "primary", onclick: () => copyText(title).then(copied) }, "复制商品名"),
-    IOS ? h("a", { className: "btn", href: "https://app.meruki.cn/", onclick: () => { copyText(title); } }, "复制并打开挖煤姬 App") : null,
-    h("a", { className: "btn", href: url, target: "_blank", rel: "noopener noreferrer" }, "挖煤姬电脑版页面"),
+    h("a", { className: "btn primary", href: "wameiji://main", onclick: () => { copyText(jp || title); } }, `复制${what}并打开挖煤姬`),
+    IOS && h("a", { className: "btn", href: "https://app.meruki.cn/", onclick: () => { copyText(jp || title); } }, "上面打不开时点这个"),
+    jp && h("button", { onclick: () => copyText(jp).then(copied("商品链接")) }, "只复制商品链接"),
+    h("button", { onclick: () => copyText(title).then(copied("商品名")) }, "只复制商品名"),
     h("button", { className: "quiet", onclick: () => box.close() }, "关闭")].filter(Boolean));
   box.showModal();
 }
