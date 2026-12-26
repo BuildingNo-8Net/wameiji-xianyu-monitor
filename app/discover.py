@@ -99,7 +99,7 @@ SUFFIX = re.compile(r"([a-z]{3,})-([a-z])(?![a-z])")  # DIVA-F、DIVA-X 是两�
 UNOPENED = re.compile(r"未拆|未开封|全新")
 OPENED = re.compile(r"仅拆|已拆|拆封过|[几近]乎?全新|\d成新|中古|二手")
 TAKE = re.compile(r"arrange|アレンジ|remix|リミックス|piano|ピアノ|vocal|カラオケ|karaoke|instrumental", re.I)
-RULES_V = 7         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
+RULES_V = 8         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
 
 
 @functools.lru_cache(60000)
@@ -293,6 +293,9 @@ def boxed(title, ws):
     """去掉作品名和厂牌就不剩别的词，又是限定版或原声：那就是这部游戏的限定盒子或原声碟本身，不是别的周边。"""
     s, ed = simp(title), edition(title)
     if not all(w in MAKER for w in ws):
+        return False
+    pc = ed["plat"] or ws or re.search(r"windows|(?<![a-z])win ?(?:xp|vista|\d)|(?<![a-z])pc(?![a-z])|dvd-?rom|美少女ゲーム", s)
+    if ed["kind"] != {"ost"} and (not pc or re.search(r"(?<!ps)(?<!\d)\d{1,2}\s*[〈<(\[【]", s)):  # “Fate/stay night 8〈初回限定版〉”是动画第 8 卷
         return False
     return ed["kind"] == {"ost"} or ed["limited"] and not ed["kind"] - {"game"} and not AUDIO.search(NOISE_PC.sub("", s))
 

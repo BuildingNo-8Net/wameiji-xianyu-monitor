@@ -396,6 +396,9 @@ class PeerTest(Base):
         self.assertEqual([x["title"] for x in D.match(jp, al, self.f.pool())], names[:1])
         self.assertEqual(D.xy_query(jp, al, D.identify(jp, al)), "Rewrite 初回限定版")
         self.assertIsNone(D.identify("Aimer 初回限定盤 CD", "Aimer"))
+        for t in ("Fate/stay night 8〈初回限定版〉", "Fate/stay night 1(初回限定版)", "Fate/stay night 初回限定版"):  # 动画分卷，或看不出是不是游戏
+            self.assertFalse((D.identify(t, "Fate/stay night") or {}).get("box"), t)
+        self.assertTrue(D.identify("【中古】Windows98 Fate/stay night[初回限定版]", "Fate/stay night")["box"])
 
     def test_wanted_item_is_never_given_up(self):
         self.f.save_seed({"label": "Lily Revolution", "keywords": "Lily Revolution CD", "want": "有人在收"})
