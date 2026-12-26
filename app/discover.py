@@ -60,10 +60,11 @@ NOISE = re.compile(
     r"ミュージック|初回|完全|期间|数量|受注|购入者|生产|限定|通常|豪华|特装|仕様|特典|国内盘|日本盘|输入盘|正规|プレミアム|スペシャル|ボックス|动画盘|アニメ盘|アニメ系|アニメ|邦乐|洋乐|同人音乐|同人|アーティスト|ソフト|サントラ|オリジナル|サウンドトラック|サウンド|トラック"
     r"|アナログ|レコード|ヴァイナル|重量盘|枚组|ミニ|アルバム|シングル|ブルーレイ|ディスク|付き|付|带あり|带无し|带|ステッカー|シール|カード|グッズ|新品|未开封|未使用|美品|极美|中古品?|非常に良い|良い|即决|值引き?|送料无料|匿名|廃盘|废盘|レア|希少"
     r"|メール便|最短|翌日|配达|配送|对应|宅配便|出荷|ソニーミュージック|アニプレックス|オープニング|エンディング|テーマ|主题歌|剧中歌|剧场版|盘|版|用|ゲーム|プレイステーション|ニンテンドー|任天堂|スイッチ|以外|以上|全\d+曲"
-    r"|(?<![a-z])(?:original|soundtracks?|ost|album|single|maxi|ep|\d?cd|\d?dvd|\d?blu-?\s?ray|\d?bd|\d?lp|vinyl|discs?|disk|box|sony|music|marketing|op|ed|tv|feat|the|and|for|of|by|with|type|ver|version|edition|limited|playstation|nintendo|deluxe|goods|switch|ps\s?[2345]|ps ?vita|psv|psp|vita|pc|windows|dvd-rom|amazon|anime|new|sme|smr|japan|cd-rom)(?![a-z])", re.I)
+    r"|(?<![a-z])(?:original|soundtracks?|ost|album|single|maxi|ep|\d?cd|\d?dvd|\d?blu-?\s?ray|\d?bd|\d?lp|vinyl|discs?|disk|box|sony|music|marketing|op|ed|tv|feat|the|and|for|of|by|with|type|ver|version|edition|limited|playstation|nintendo|deluxe|goods|switch|ps\s?[2345]|ps ?vita|psv|psp|vita|pc|win(?:dows)?(?:\s?(?:xp|vista|me|95|98|2000|7|8|10|11)(?:[/・]\s?(?:xp|vista|7|8|10|11))*)?|dvd-rom|amazon|anime|new|sme|smr|japan|cd-rom)(?![a-z])", re.I)
+MAKER = {"key", "visual", "visualarts", "visualart's", "ビジュアルアーツ", "type", "moon", "typemoon", "minori", "innocent", "grey", "innocentgrey", "purple", "software", "august", "オーガスト", "ゆずソフト", "ゆず", "yuzusoft", "枕", "ケロq", "ケロ", "leaf", "リーフ", "アクアプラス", "パープルソフトウェア", "パープル", "アダルト", "美少女", "18禁"}  # 游戏厂牌，不算另一件商品的名字
 WEAK = {"best", "selection", "collection", "greatest", "hits", "complete", "live", "tour", "love", "ii", "iii", "1st", "2nd", "3rd", "4th", "5th", "anniversary", "theme", "song", "songs", "ベスト", "ベストアルバム"}  # 单靠这些认不出是哪张
 JP_BAD = re.compile(r"バッジ|ぬいぐるみ|アクリル|アクスタ|タペストリー|ポスター|ブロマイド|キーホルダー|フィギュア|tシャツ|パズル|くじ|ランチョン|クリアファイル|ストラップ|トレカ|カードのみ|ピンズ|ネックレス|オルゴール|楽器|譜|韓国盤|韓国版|輸入盤|海賊"
-                    r"|点セット|枚セット|本セット|巻セット|セット\b|全巻|まとめ|パンフレット|雑誌|ケースのみ|空ケース|プロモ|見本盤|サンプル|訳あり|傷あり|難あり|レンタル|特典(cd|dvd|のみ|小冊子|ディスク)|(店舗|連動)特典|のみ|(ディスク|cd|盤|本体|ソフト)(は?なし|無し|無$|欠)|特典ドラマ|単品|特典映像|ゲーム限定|リージョン|レプリカ|サイン|直筆|盤特典\s*$", re.I)
+                    r"|点セット|枚セット|本セット|巻セット|セット\b|全巻|まとめ|パンフレット|雑誌|ケースのみ|空ケース|プロモ|見本盤|サンプル|訳あり|傷あり|難あり|レンタル|特典(cd|dvd|のみ|小冊子|ディスク)|(店舗|連動)特典|のみ|(ディスク|cd|盤|本体|ソフト)(は?なし|無し|無$|欠)|特典ドラマ|単品|特典映像|ゲーム限定|リージョン|レプリカ|サイン|直筆|盤特典\s*$|トレーディングカード|キャラカード|【中古】ポストカード|タワーレコード冊子|(?:コースター|フライ[アヤ]ー|pp袋|メガジャケ)(?!付)", re.I)
 FORMAT = re.compile(r"cd|dvd|blu-?\s?ray|盤|\blp\b|レコード|アナログ|vinyl|ソフト|限定版|通常版|サントラ|サウンドトラック|soundtrack|画集|アルバム|ps[2345v]|vita|switch", re.I)
 KIND = {  # 标题里出现就必须两边一致，否则不是同一件
     "lp": re.compile(r"(?<![a-z])\d?lp(?![a-z])|レコード|アナログ|vinyl|ヴァイナル|黑胶|黒胶|胶盘|彩胶", re.I),
@@ -71,21 +72,25 @@ KIND = {  # 标题里出现就必须两边一致，否则不是同一件
     "book": re.compile(r"画集|设定集|設定資料|アートブック|art ?book|写真集|楽譜|乐谱|小説|小说|漫画", re.I),
     "drama": re.compile(r"ドラマ ?cd|广播剧|廣播劇", re.I),
     "live": re.compile(r"(?<![a-z])(tour|live|concert)(?![a-z])|ライブ|ライヴ|ツアー|演唱会|演出", re.I),
-    "game": re.compile(r"ps[2345]|vita|psv|switch|(?<![a-z])ns(?![a-z])|3ds|pcゲーム|游戏|遊戲", re.I),
+    "game": re.compile(r"ps[2345]|vita|psv|(?<![a-z])psp(?![a-z])|dreamcast|ドリームキャスト|switch|(?<![a-z])ns(?![a-z])|3ds|pcゲーム|游戏|遊戲", re.I),
 }
 VIDEO = re.compile(r"blu-?\s?ray|(?<![a-z])(?:bd|dvd)(?![a-z])|ブルーレイ|蓝光", re.I)
 AUDIO = re.compile(r"cd|付|专辑|アルバム|album|single|シングル|单曲|主题曲|主题歌|盘[a-d]|初回[a-d]", re.I)
-PLATFORM = re.compile(r"ps[2345]|vita|psv|switch|(?<![a-z])ns(?![a-z])|3ds", re.I)
-LIMITED = re.compile(r"限定|初回|特装|豪華|豪华|プレミアム版|数量限", re.I)
+PLATFORM = re.compile(r"ps[2345]|vita|psv|(?<![a-z])psp(?![a-z])|dreamcast|ドリームキャスト|switch|(?<![a-z])ns(?![a-z])|3ds", re.I)
+LIMITED = re.compile(r"限定|初回|特装|豪華|豪华|プレミアム版|数量限|[映影]像盘|アートブック盘", re.I)
 LETTER = re.compile(r"(?:盤|盘|版|限定|初回|type)[\s\-]*([a-d])(?![a-z]|-\d)|(?<![a-z])([a-d])[\s\-]*(?:盤|盘|版|type)", re.I)
 VARIANT = re.compile(r"live盘|deluxe|强盘", re.I)  # 同一张专辑的不同限定款
 NUM = re.compile(r"(?<![a-z])(?!(?:ps|cd|dvd|lp|bd|vol|no|disc|lv|type|season|blu-ray|ed|op|ver|part|disk|碟|图|盒|侧|箱|卷|第|全|约|共|出|剩|发)\s?\d)(?:[a-z]+|[ぁ-んァ-ヶー一-鿿])\s?([2-9])(?=\s|$|[\[(（【《》」』/])", re.I)  # THE BOOK 2、THE BOOK 3 是两张
 VOL = re.compile(r"(?:vol\.?|第|disc)\s*(\d+)", re.I)
-RESELL = re.compile(r"代购|代購|代拍|日淘|煤炉|预定|预订|预售|海淘")
+BIG = re.compile(r"[a-z]{2,}\s(?<!\bcd\s)(?<!\bdvd\s)(?<!\blp\s)(?<!\bvol\s)(?<!\bno\s)([1-9]\d)(?=\s|$|[\[(（【《》」』/])", re.I)  # HARDCORE SYNDROME 19、20 是两张
+ROMAN = {"II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10, "XI": 11, "XII": 12}
+ROMAN_AT = re.compile(r"(?<=[A-Za-z])\s(II|III|IV|VI|VII|VIII|IX|XI|XII|[VX](?!\s+[A-Za-z]))(?![A-Za-z0-9])")  # AD:PIANO VI、AD:PIANO X 是两张
+RESELL = re.compile(r"代购|代購|代拍|日淘|煤炉|预定|预订|预售|海淘|[【\[(（]\s*[预予][约約]")
 SOLD_BAD = re.compile(r"补差|补款|补拍|定金|尾款|运费|出票")  # 已售出里这些不是真实卖价
 LISTED = re.compile(r"[●■◆]|收录|收錄|曲目")  # 后面是曲名清单，不是商品名
-MANY = re.compile(r"价格如下|价格看图|价格见图|看图报价|看图问价|标价无效")  # 一个帖子卖好几张，不知道标的是哪张
-XY_EXTRA = re.compile(r"周边|原画卡|大卡片|方卡|抽选券|应募券|小卡|卡贴|自制侧[标封]|侧[标封]\s*[单出]|是侧[标封]不|仅有侧|只有|不含|空壳|歌词本|单卖|拆卖|签名|签绘|亲签|鞋带|t恤|冰箱贴|明信片\s*[\d(（共]|台版|港版|引进版|国版|美版|韩版|复刻|仿", re.I)
+MANY = re.compile(r"价格如下|价格看图|价格见图|看图报价|看图问价|标价无效|全套\s*\d{3,}")  # 一个帖子卖好几张，不知道标的是哪张
+QUOTED = re.compile(r"[「《『]([^」》』]{2,30})[」》』]")  # 开头连着三个书名号，也是一帖多张
+XY_EXTRA = re.compile(r"周边|原画卡|大卡片|方卡|抽选券|应募券|小卡|卡贴|自制侧[标封]|侧[标封]\s*[单出]|是侧[标封]不|仅有侧|只有|不含|空壳|歌词本|单卖|拆卖|签名|签绘|亲签|鞋带|t恤|冰箱贴|明信片\s*[\d(（共]|台版|港版|引进版|国版|美版|韩版|复刻|仿|烧录|刻录|非原版", re.I)
 
 
 BEST = re.compile(r"精选[集辑]|greatest ?hits|all ?time ?best|best ?album|ベスト(?:アルバム|盘)", re.I)
@@ -93,13 +98,16 @@ BESTISH = re.compile(r"best|ベスト|精选|hits|selection|collection|コレク
 SUFFIX = re.compile(r"([a-z]{3,})-([a-z])(?![a-z])")  # DIVA-F、DIVA-X 是两张
 UNOPENED = re.compile(r"未拆|未开封|全新")
 OPENED = re.compile(r"仅拆|已拆|拆封过|[几近]乎?全新|\d成新|中古|二手")
-RULES_V = 3         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
+TAKE = re.compile(r"arrange|アレンジ|remix|リミックス|piano|ピアノ|vocal|カラオケ|karaoke|instrumental", re.I)
+RULES_V = 8         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
 
 
+@functools.lru_cache(60000)
 def simp(s):
     return unicodedata.normalize("NFKC", s or "").replace("−", "-").lower().translate(SIMP)
 
 
+@functools.lru_cache(60000)
 def flat(s):
     return re.sub(r"[\W_]", "", simp(s))
 
@@ -191,6 +199,13 @@ def named(s):
     return {w for w in out if len(w) > 3 and not re.search("限定|通常|初回|生产", w)}
 
 
+def serial(t):
+    """标题里的第几张：两位数的、罗马数字的，以及所有能当编号看的数字（拿来核对，不拿来认）。"""
+    t = unicodedata.normalize("NFKC", t)
+    loose = {str(ROMAN[x]) for x in re.findall(r"(?:XI{0,2}|IX|VI{0,3}|IV|I{2,3})(?![A-Za-z0-9])", t)}
+    return {"big": set(BIG.findall(t)), "rom": {str(ROMAN[x]) for x in ROMAN_AT.findall(t)}, "all": loose | set(re.findall(r"(?<!\d)[1-9]\d?(?!\d)", t))}
+
+
 def edition(t):
     s = simp(t)
     m = LETTER.search(s)
@@ -202,7 +217,7 @@ def edition(t):
         kind.discard("book")  # CD 附带的画册、设定集
     if VIDEO.search(s) and not AUDIO.search(s) and "game" not in kind:
         kind.add("video")
-    return {"limited": bool(LIMITED.search(s)) and "通常" not in s, "cls": cls, "letter": (m[1] or m[2]) if m else "", "vol": VOL.findall(s), "num": set(NUM.findall(s)), "sfx": dict(SUFFIX.findall(s)), "named": named(s), "variant": {v.lower() for v in VARIANT.findall(s)},
+    return {**serial(t), "limited": bool(LIMITED.search(s)) and "通常" not in s, "cls": cls, "letter": (m[1] or m[2]) if m else "", "vol": VOL.findall(s), "num": set(NUM.findall(s)), "sfx": dict(SUFFIX.findall(s)), "named": named(s), "variant": {v.lower() for v in VARIANT.findall(s)},
             "kind": kind, "plat": {{"psv": "vita", "ns": "switch"}.get(p, p) for p in PLATFORM.findall(s)}}
 
 
@@ -214,7 +229,9 @@ def same_edition(a, b):
         return False
     if a["cls"] and b["cls"] and a["cls"] != b["cls"] or a["plat"] and not a["plat"] & b["plat"]:
         return False
-    if a["num"] != b["num"]:
+    if a["num"] | a["rom"] != b["num"] | b["rom"] and (a["num"] != b["num"] or a["rom"] - b["all"] or b["rom"] - a["all"]):
+        return False
+    if a["big"] - b["all"]:  # 只查日本这边的：闲鱼标题里的两位数常常是价钱或成色
         return False
     if any(b["sfx"].get(k, v) != v for k, v in a["sfx"].items()):
         return False
@@ -245,6 +262,60 @@ def cover(ws, title_flat, title=""):
     return sum(n for w, f, b, n in ps if (f in title_flat or b and b in bones(title_flat)) and whole(w)) / total if total else 0
 
 
+def back(title):
+    """闲鱼标题里日本卖家也会写的词，和被截断的最后半个词。"""
+    t = unicodedata.normalize("NFKC", title.rstrip())
+    m = len(title) >= 28 and re.search(r"([A-Za-z0-9]+|[ぁ-んァ-ヶー一-鿿々]+)$", t)
+    tail = flat(m[1]) if m and (m[1].isascii() or re.search(r"[ぁ-んァ-ヶ]", m[1])) else ""
+    return [w for w in map(flat, peers.tokens(title)) if len(w) > 1], tail
+
+
+def reverse(d, al, jp_flat, jp_simp, r):
+    """同行主页的标题只给三十来字，商品名常被截断，按日文词覆盖率算会漏掉。
+    反过来看：闲鱼标题里的假名、英文词（连同被截断的半个）日本标题全都有，也是同一张。"""
+    ws, tail = r["back"]
+    if not ws or tail not in jp_flat or not all(w in jp_flat for w in ws):
+        return False
+    own = [w for w in ws if w not in WEAK and not any(w in a or a in w for a in al)]
+    size = sum(len(w) * (1 if w.isascii() else 2) for w in own)
+    if al and size < 5 or not al and (size < 9 or len(own) + bool(tail) < 3 and not any(re.search(r"[ぁ-んァ-ヶ]", w) for w in own)):
+        return False
+    s = simp(r["title"])
+    if not peers.MUSIC.search(s) or peers.OTHER.search(s) or {m.lower() for m in TAKE.findall(jp_simp)} != {m.lower() for m in TAKE.findall(s)}:
+        return False
+    a, b = ({("bd" if m[0].lower() in "b蓝ブ" else "dvd") for m in VIDEO.findall(x)} for x in (jp_simp, s))
+    if a and b and not a & b or "通常" in s and a or "通常" in jp_simp and b:
+        return False
+    return cover(d["words"], r["flat"]) >= (0.4 if al else 0.5)
+
+
+def boxed(title, ws):
+    """去掉作品名和厂牌就不剩别的词，又是限定版或原声：那就是这部游戏的限定盒子或原声碟本身，不是别的周边。"""
+    s, ed = simp(title), edition(title)
+    if not all(w in MAKER for w in ws):
+        return False
+    pc = ed["plat"] or ws or re.search(r"windows|(?<![a-z])win ?(?:xp|vista|\d)|(?<![a-z])pc(?![a-z])|dvd-?rom|美少女ゲーム", s)
+    if ed["kind"] != {"ost"} and (not pc or re.search(r"(?<!ps)(?<!\d)\d{1,2}\s*[〈<(\[【]", s)):  # “Fate/stay night 8〈初回限定版〉”是动画第 8 卷
+        return False
+    return ed["kind"] == {"ost"} or ed["limited"] and not ed["kind"] - {"game"} and not AUDIO.search(NOISE_PC.sub("", s))
+
+
+NOISE_PC = re.compile(r"(?:cd|dvd)-?rom|付き?")
+BOX_XY = re.compile(r"挂画|色纸|水晶|吧唧|立牌|文件夹|抱枕|特典|宣传册|手套|门票|(?<![a-z])(?:cd|dvd|ost)(?!-?rom)(?![a-z])|歌曲|角色歌|广播剧|贴纸|海报|鼠标垫", re.I)
+
+
+def match_box(d, alias, pool):
+    """游戏盒子：闲鱼标题里除了作品名、厂牌和套话，不能再有别的英文或日文名字。"""
+    al, a, ost = alias_list(alias), {**d["ed"], "kind": set()}, d["ed"]["kind"] == {"ost"}
+    for r in pool:
+        s = simp(r["title"])
+        if not has_alias(alias, r["title"]) or (r["ed"]["kind"] != {"ost"} if ost else r["ed"]["kind"] - {"game"}) or d["ed"]["plat"] != {{"psv": "vita", "ns": "switch"}.get(p, p) for p in r["ed"]["plat"]} or not ost and BOX_XY.search(s) or not same_edition(a, {**r["ed"], "kind": set()}):
+            continue
+        left = [w for w in words(r["title"], al) if w not in MAKER]
+        if not any(w.isascii() and len(w) > 2 or re.search(r"[ぁ-んァ-ヶ]{3}", w) for w in left) and sum(map(len, left)) <= 14:
+            yield r
+
+
 def identify(title, alias=""):
     """拆不出具体是哪件商品时返回 None。"""
     if not title or core.BAD.search(title) or JP_BAD.search(title) or not FORMAT.search(title):
@@ -254,24 +325,32 @@ def identify(title, alias=""):
     if al and not has_artist:
         return None
     ws = words(title, al)
+    if al and boxed(title, ws):
+        return {**ident(title, al, []), "box": True}
     size = sum(len(w) * (1 if w.isascii() else 2) for w in ws)
     if all(w in WEAK for w in ws) or len(ws) > 14 or size < (4 if has_artist else 8) or not has_artist and len(ws) < 2 and size < 12:
         return None
+    return ident(title, al, ws)
+
+
+def ident(title, al, ws):
     ed = edition(title)
-    tag = ("限" if ed["limited"] else "") + ed["cls"] + ed["letter"] + "".join(sorted(ed["kind"] | ed["plat"])) + "v".join(ed["vol"]) + "".join("#" + n for n in sorted(ed["num"])) + "".join(sorted(ed["named"] | ed["variant"])) + "".join(f"-{v}" for v in sorted(ed["sfx"].values()))
+    tag = ("限" if ed["limited"] else "") + ed["cls"] + ed["letter"] + "".join(sorted(ed["kind"] | ed["plat"])) + "v".join(ed["vol"]) + "".join("#" + n for n in sorted(ed["num"] | ed["big"] | ed["rom"])) + "".join(sorted(ed["named"] | ed["variant"])) + "".join(f"-{v}" for v in sorted(ed["sfx"].values()))
     return {"words": ws, "ed": ed, "key": f"{al[0] if al else ''}|{''.join(sorted(ws))}|{tag}"}
 
 
 def xy_query(title, alias, ident):
     name = re.split(r"[|｜]", alias)[0].strip() if alias else ""
     ed = ident["ed"]
+    if ident.get("box"):
+        return " ".join([name, *sorted(ed["plat"]), *sorted(ed["num"] | ed["rom"]), "原声 CD" if "ost" in ed["kind"] else "初回限定版" if ed["cls"] == "初回" else "限定版"])
     tail = ("黑胶" if "lp" in ed["kind"] else "") + (" " + sorted(ed["plat"])[0] if ed["plat"] else "") + (" 限定" if ed["limited"] else "")
-    return " ".join([name, *ident["words"][:5], tail]).strip()[:60]
+    return " ".join([name, *ident["words"][:5], *sorted(ed["num"] | ed["big"] | (ed["rom"] if not {w.upper() for w in ident["words"][:5]} & ROMAN.keys() else set())), tail]).strip()[:60]
 
 
 def seed_query(seed):
     """去闲鱼先搜一次艺人：一页 30 件，能同时给很多商品定价，也知道闲鱼上到底有人卖什么。"""
-    if seed["kind"] == "hunt":
+    if seed["kind"] in ("hunt", "want", "shop"):
         return seed["label"]
     name, k = re.split(r"[|｜]", seed["alias"])[0].strip(), seed["keywords"]
     tail = "黑胶" if re.search("レコード|アナログ", k) else "限定版 游戏" if re.search("PS4|Vita|Switch", k, re.I) else "日版 限定 CD" if "限定" in k else "日版 CD"
@@ -280,6 +359,8 @@ def seed_query(seed):
 
 def weight(title, ed):
     s = simp(title)
+    if ed["limited"] and re.search(r"windows|pc(?:ゲーム|ソフト)|dvd-rom", s):
+        return 1000  # 电脑游戏的大盒子，按常见重量估
     if "book" in ed["kind"]:
         return 900
     if "lp" in ed["kind"]:
@@ -343,8 +424,9 @@ class Finder:
                 kw = str(d.get("keywords", "")).strip()[:200]
                 if not kw:
                     raise ValueError("日文搜索词不能为空")
-                c.execute("INSERT INTO seed(label,keywords,alias) VALUES(?,?,?) ON CONFLICT(keywords) DO UPDATE SET enabled=1",
-                          (str(d.get("label") or kw).strip()[:60], kw, str(d.get("alias", "")).strip()[:200]))
+                want = str(d.get("want", "")).strip()[:80]  # 有人在求购的单品：不会因为几次没找到就停
+                c.execute("INSERT INTO seed(label,keywords,alias,kind,note) VALUES(?,?,?,?,?) ON CONFLICT(keywords) DO UPDATE SET enabled=1, kind=CASE WHEN excluded.kind<>'' THEN excluded.kind ELSE kind END, note=CASE WHEN excluded.note<>'' THEN excluded.note ELSE note END",
+                          (str(d.get("label") or kw).strip()[:60], kw, str(d.get("alias", "")).strip()[:200], "want" if want else "", want))
 
     def delete_seed(self, i):
         with self.s.db() as c:
@@ -352,7 +434,7 @@ class Finder:
 
     def hours(self, s, top):
         """多久搜一次：赚得最多的四分之一每 6 小时，出过利润的每天，同行卖得好的一天半，其余三天。"""
-        return 6 if s["value"] and s["value"] >= top else 20 if s["value"] > 1 or s["found"] else 34 if s["heat"] >= 3 or s["kind"] == "hunt" else 70
+        return 6 if s["value"] and s["value"] >= top else 20 if s["value"] > 1 or s["found"] else 20 if s["kind"] in ("hunt", "want") else 46 if s["kind"] == "shop" else 34 if s["heat"] >= 3 else 70
 
     def plan(self):
         """给页面看的范围表：附上多久搜一次。"""
@@ -369,7 +451,7 @@ class Finder:
         due = [s for s in l if s["last_run"] and late(s) >= 1]
         known = sorted((s for s in due if s["value"] > 1), key=lambda s: -s["value"] * min(late(s), 3))
         new = sorted((s for s in l if not s["last_run"]), key=lambda s: -s["heat"])
-        hunts, wide = [s for s in new if s["kind"] == "hunt"], [s for s in new if s["kind"] != "hunt"]
+        hunts, wide = [s for s in new if s["kind"] in ("hunt", "want", "shop")], [s for s in new if s["kind"] not in ("hunt", "want", "shop")]
         rest = sorted((s for s in due if s["value"] <= 1), key=lambda s: -late(s) - s["heat"] / 5)
         out = known[:n // 2]
         fresh = [s for pair in itertools.zip_longest(wide, hunts) for s in pair if s]  # 艺人和单品轮着来
@@ -388,17 +470,20 @@ class Finder:
         return [{"id": f"seed:{s['id']}", "keywords": q} for s, q in out]
 
     def next_products(self, n):
-        """排队去闲鱼查价的商品：已经瞄到闲鱼有人卖、估算能赚的最先；其次限定版、在卖件数多的。每个范围一轮最多 3 件。"""
+        """排队去闲鱼查价的商品：已经瞄到闲鱼有人卖、估算能赚的最先；没瞄到的，按这个艺人在闲鱼的中位价估一下，值得查的排前面。每个范围一轮最多 3 件。"""
         old = (datetime.now(timezone.utc) - timedelta(days=XY_DAYS)).isoformat()
         live = (datetime.now(timezone.utc) - timedelta(hours=ITEM_HOURS)).isoformat()
         with self.s.db() as c:
             rows = [dict(r) for r in c.execute(
                 "SELECT p.*, count(*) n, min(i.jpy) lo, i.site FROM product p JOIN item i ON i.key=p.key WHERE p.hidden=0 AND i.last_seen>? AND (p.xy_at IS NULL OR p.xy_at<?) GROUP BY p.key", (live, old))]
-        f = self.s.fees()
+        f, usual = self.s.fees(), self.usual({p["seed_id"] for p in rows})
         for p in rows:
             seen = json.loads(p["xy_json"] or "[]")
-            p["guess"] = core.profit(p["lo"], p["site"], {"xy_price": reference(seen)["cny"], "weight_g": p["weight_g"], "extra_ship": 0}, f) if seen else 0
-        rows.sort(key=lambda p: (-max(0, p["guess"]), p["xy_at"] is not None, -(2 * ("|限" in p["key"]) + min(p["n"], 3)), p["added"]))
+            gain = lambda cny: core.profit(p["lo"], p["site"], {"xy_price": cny, "weight_g": p["weight_g"], "extra_ship": 0, "title": p["title"]}, f)
+            p["guess"] = gain(reference(seen)["cny"]) if seen else 0
+            mid = usual.get((p["seed_id"], "|限" in p["key"]))
+            p["hope"] = gain(mid) if mid else 0
+        rows.sort(key=lambda p: (-max(0, p["guess"]), p["xy_at"] is not None, -p["hope"], -(2 * ("|限" in p["key"]) + min(p["n"], 3)), p["added"]))
         out, per, seen = [], {}, set()
         for p in rows:
             if p["guess"] < 0:  # 闲鱼已有同版，但卖不出利润，不值得专门去搜
@@ -408,6 +493,30 @@ class Finder:
                 seen.add(p["query"])
                 out.append(p)
         return out[:max(0, n)]
+
+    def usual(self, ids):
+        """每个艺人在闲鱼的中位价，限定和普通分开；不到 3 件不算。"""
+        pool, out, done = self.pool(), {}, {}
+        for s in self.seeds():
+            if s["id"] not in ids or not s["alias"]:
+                continue
+            if s["alias"] not in done:
+                l = [r for r in pool if has_alias(s["alias"], r["title"]) and not RESELL.search(r["title"])]
+                done[s["alias"]] = {k: [r["cny"] for r in l if r["ed"]["limited"] == k] for k in (True, False)}
+            out.update({(s["id"], k): statistics.median(v) for k, v in done[s["alias"]].items() if len(v) >= 3})
+        return out
+
+    def fill(self, picks):
+        """帮你配一箱：从机会最好的往下拿，拿到再放就要交税、运费跳档或合单收费为止。返回要放进去的商品。"""
+        f, out = self.s.fees(), []
+        duty = sum(core.goods_cny(p["jpy"], p["site"], f) * core.tax_rate(p["title"]) for p in picks)
+        g, n = sum(p["weight_g"] for p in picks) + f["tare_g"], len(picks)
+        for x in self.feed():
+            one = core.goods_cny(x["jpy"], x["jp"][0]["site"], f) * core.tax_rate(x["title"])
+            if x["safe"] > 0 and x["chance"] >= 0.28 and n < core.FREE_MERGE and duty + one <= core.TAX_FREE and g + x["weight_g"] <= 2000:
+                out.append(x)
+                duty, g, n = duty + one, g + x["weight_g"], n + 1
+        return out
 
     def waiting(self):
         with self.s.db() as c:
@@ -459,11 +568,11 @@ class Finder:
             if not f or f[0] != r["title"]:
                 t = r["title"]
                 both = "通常" in t and re.search("限定|初回", t)  # 两种版本写在一起，不知道标的是哪个的价
-                many = MANY.search(t) or not RESELL.search(t) and len(re.findall("通常[盘盤]", t)) > 1
+                many = MANY.search(t) or len({x.strip().lower() for x in QUOTED.findall(LISTED.split(t)[0][:60])}) > 2 or not RESELL.search(t) and len(re.findall("通常[盘盤]", t)) > 1
                 cut = LISTED.search(t, 10)
                 bad = both or many or core.BAD_XY.search(t) or XY_EXTRA.search(t) or r["sold"] and SOLD_BAD.search(t) or (core.XY_ACC.search(t) and not core.XY_FMT.search(t))
-                f = self._cards[r["id"]] = (t, None if bad else flat(t[:cut.start()] if cut else t), edition(t))
-            r["flat"], r["ed"] = f[1], f[2]
+                f = self._cards[r["id"]] = (t, None if bad else flat(t[:cut.start()] if cut else t), edition(t), back(t))
+            r["flat"], r["ed"], r["back"] = f[1:]
         return [r for r in rows if r["flat"]]
 
     def price(self, key, need=0, pool=None):
@@ -509,6 +618,8 @@ class Finder:
                     c.execute("INSERT OR IGNORE INTO nomatch SELECT ?,id FROM nomatch WHERE key=?", (d["key"], i["key"]))
                     c.execute("UPDATE product SET hidden=max(hidden,(SELECT hidden FROM product WHERE key=?)), alerted=max(alerted,(SELECT alerted FROM product WHERE key=?)) WHERE key=?", (i["key"], i["key"], d["key"]))
                     c.execute("UPDATE item SET key=? WHERE url=?", (d["key"], i["url"]))
+                else:
+                    c.execute("UPDATE product SET query=? WHERE key=? AND title=?", (xy_query(i["title"], i["alias"] or "", d), i["key"], i["title"]))
             no = {tuple(r) for r in c.execute("SELECT key,id FROM nomatch")}
             for p in c.execute("SELECT p.key,p.title,p.xy_json,s.alias FROM product p LEFT JOIN seed s ON s.id=p.seed_id WHERE p.xy_json<>'[]'").fetchall():
                 c.execute("UPDATE product SET xy_json=? WHERE key=?", (json.dumps(match(p["title"], p["alias"] or "", [x for x in pool if (p["key"], x["id"]) not in no]), ensure_ascii=False), p["key"]))
@@ -565,7 +676,7 @@ class Finder:
             x, items = g["first"], [i for i in g["items"] if i["url"] not in picked]
             if not items:
                 continue
-            w = {"weight_g": x["weight_g"], "extra_ship": 0}
+            w = {"weight_g": x["weight_g"], "extra_ship": 0, "title": x["ptitle"]}
             xs = sorted(g["xy"].values(), key=lambda k: k["cny"])
             ref, mid = reference(xs), median(xs)
             net = lambda cny: core.net_revenue({**w, "xy_price": cny}, f)
@@ -592,9 +703,10 @@ class Finder:
             if len(less) > 1:
                 p *= 0.6
                 warn.append(f"有 {len(less)} 个代购帖更便宜，最低 ¥{min(less):g}")
-            low = net(min([safe] + ([statistics.median(k["cny"] for k in sold)] if sold else []))) - cost * (1 + f["risk"])  # 稳妥的算法：全新价打折，同行实际卖得更低就按低的算
+            safe = min([safe] + ([statistics.median(k["cny"] for k in sold)] if sold else []))
+            low = net(safe) - cost * (1 + f["risk"])  # 稳妥的算法：全新价打折，同行实际卖得更低就按低的算
             out.append({"key": g["keys"][0], "keys": g["keys"], "label": x["label"] or "", "seed_id": x["seed_id"], "alerted": g["alerted"], "weight_g": x["weight_g"], "xy_at": x["xy_at"], "risk": f["risk"],
-                        "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "sold_n": len(sold), "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
+                        "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "safe_sell": round(safe), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "sold_n": len(sold), "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
                         "mid": mid, "mid_net": round(net(mid), 1), "xy_id": ref["id"], "want": sum(k["want"] for k in xs), "boxed": len(g["items"]) - len(items),
                         "first_seen": max(i["first_seen"] for i in jp), "jp": jp[:15], "jp_n": len(jp), "xy_n": sum(not k.get("sold") for k in xs),
                         "xy": [{**k, "img": imgs.get(k["id"]) or k["img"], "net": round(net(k["cny"]), 1), "odd": odd(k, xs), "obi": obi_xy(k["title"])} for k in xs[:25]]})
@@ -613,7 +725,7 @@ class Finder:
                 got[x["seed_id"]] = got.get(x["seed_id"], 0) + x["score"]
             for i in ran:  # 这轮搜过的范围记一次成绩：新成绩占四成，旧成绩占六成
                 c.execute("UPDATE seed SET value=round(CASE WHEN runs=0 THEN ? ELSE value*0.6+?*0.4 END,1), runs=runs+1 WHERE id=?", (got.get(i, 0), got.get(i, 0), i))
-            c.execute("UPDATE seed SET enabled=0, note=note||'；搜了 3 次没利润，自动停' WHERE kind<>'' AND enabled=1 AND runs>=3 AND value<1 AND found=0")
+            c.execute("UPDATE seed SET enabled=0, note=note||'；搜了 '||runs||' 次没利润，自动停' WHERE kind NOT IN ('','want','shop') AND enabled=1 AND runs>=CASE kind WHEN 'hunt' THEN 2 ELSE 3 END AND value<1 AND found=0")
             c.executemany("UPDATE product SET alerted=1 WHERE key=?", [(k,) for x in fresh for k in x["keys"]])
             old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
             c.execute("DELETE FROM item WHERE last_seen<?", (old,))
@@ -623,25 +735,41 @@ class Finder:
         return fresh
 
 
+def found(r):
+    return {"id": r["id"], "cny": r["cny"], "title": r["title"][:120], "want": r["want"], "img": r["img"] or "", "url": f"https://www.goofish.com/item?id={r['id']}",
+            "resell": bool(RESELL.search(r["title"])), "sold": r.get("sold", 0)}
+
+
 def match(title, alias, pool):
     d = identify(title, alias)
     if not d:
         return []
+    if d.get("box"):
+        return sorted((found(r) for r in match_box(d, alias, pool)), key=lambda x: x["cny"])
     al, out, strong = alias_list(alias), [], [w for w in d["words"] if w not in WEAK]
     size = sum(len(w) * (1 if w.isascii() else 2) for w in d["words"])
+    jp_flat, jp_simp = flat(title), simp(title)
+    ps = [parts(w) for w in d["words"]]
+    must = [(f, b) for f, b, n in ps if n > (1 - MIN_COVER + 1e-9) * sum(p[2] for p in ps)]  # 缺了这个词就不可能够七成，先用它筛掉绝大多数
+    discs = VIDEO.search(jp_simp) and "通常" not in jp_simp
     for r in pool:
+        if d["ed"]["limited"] != r["ed"]["limited"]:
+            continue
         # 商品名不长时只看标题开头：精选集会在后面列一串曲名，那不是同一张
-        if d["ed"]["limited"] != r["ed"]["limited"] or cover(d["words"], r["flat"][:60] if size < 24 else r["flat"]) < MIN_COVER or not same_edition(d["ed"], r["ed"]):
+        short = r["title"] if len(r["title"]) <= 40 else ""
+        rev = short and reverse(d, al, jp_flat, jp_simp, r) and same_edition(d["ed"], r["ed"]) and (not al or has_alias(alias, r["title"]))
+        if not rev and (not all(f in r["flat"] or b and b in bones(r["flat"]) for f, b in must) or cover(d["words"], r["flat"][:60] if size < 24 else r["flat"]) < MIN_COVER or not same_edition(d["ed"], r["ed"])):
             continue
         s = simp(r["title"])
+        if discs and "通常" in s and not VIDEO.search(s):
+            continue  # 带蓝光或 DVD 的是限定款，不是通常盘
         if (b := BEST.search(s)) and not BESTISH.search(simp(title)) and not any(w in s[:b.start()] for w in strong):
             continue  # 精选集里收了这首
-        if other_title(s, d["words"], al) or cover(strong, r["flat"], s if all(len(w) < 4 for w in strong) else "") < MIN_COVER:
+        if not rev and (other_title(s, d["words"], al) or cover(strong, r["flat"], s if all(len(w) < 4 for w in strong) else "") < MIN_COVER):
             continue
-        if al and not has_alias(alias, r["title"]) and (size < 12 or cover(d["words"], r["flat"]) < 0.9):
+        if not rev and al and not has_alias(alias, r["title"]) and (size < 12 or cover(d["words"], r["flat"]) < 0.9):
             continue  # 商品名太短又没写艺人，认不准
-        out.append({"id": r["id"], "cny": r["cny"], "title": r["title"][:120], "want": r["want"], "img": r["img"] or "", "url": f"https://www.goofish.com/item?id={r['id']}",
-                    "resell": bool(RESELL.search(r["title"])), "sold": r.get("sold", 0)})
+        out.append(found(r))
     return sorted(out, key=lambda x: x["cny"])
 
 

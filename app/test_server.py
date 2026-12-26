@@ -57,7 +57,7 @@ class ServerTest(unittest.TestCase):
 
     def test_everything_locked_without_login(self):
         self.assertIn("password", self.req("/")[1])
-        for p in ("/app.js", "/api/state", "/index.html", "/data/kuro.db", "/../server.py"):
+        for p in ("/app.js", "/app.webmanifest", "/api/state", "/index.html", "/data/kuro.db", "/../server.py"):
             self.assertEqual(self.req(p)[0], 401, p)
         for p in ("/api/check", "/api/fees", "/api/password", "/api/open-login", "/api/seed", "/api/rules", "/api/startup"):
             self.assertEqual(self.req(p, {"password": "hacked1"})[0], 401, p)
@@ -142,13 +142,13 @@ class ServerTest(unittest.TestCase):
         cli.DB, cli.on = Path(self.tmp.name) / "new" / "kuro.db", lambda: None
         try:
             server.store.put("profile", "Profile 9")
-            server.store.save_fees({"intl_per_kg": 77})
+            server.store.save_fees({"wrap_jpy": 77})
             cli.copy(server.store.path, Path(self.tmp.name) / "b.db")
             for _ in range(2):  # 第二次恢复时，原来的数据要另存
                 r = cli.restore(Path(self.tmp.name) / "b.db")
             self.assertTrue(Path(r["old_saved_as"]).exists())
             new = core.Store(cli.DB)
-            self.assertEqual(new.fees()["intl_per_kg"], 77)
+            self.assertEqual(new.fees()["wrap_jpy"], 77)
             self.assertIsNone(new.get("profile"))
             (Path(self.tmp.name) / "x.db").write_bytes(b"")
             self.assertRaises(ValueError, cli.restore, Path(self.tmp.name) / "x.db")

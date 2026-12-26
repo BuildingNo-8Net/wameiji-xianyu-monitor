@@ -6,7 +6,12 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>AI 闲鱼猎手 · Kuro</title>
+<meta name="theme-color" content="#f3f3f4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kuro">
 <link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/app.webmanifest" crossorigin="use-credentials">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -56,7 +61,7 @@
     <section data-page="find">
       <div class="split">
         <div class="queue">
-          <div class="queue-head"><h2>待你决定 <small id="findN"></small></h2>
+          <div class="queue-head"><h2>待你决定 <small id="findN"></small></h2><button class="m quiet" id="asList" aria-pressed="false">看列表</button>
             <select id="sort" aria-label="排序"><option value="score">机会好的在前</option><option value="profit">毛利高的在前</option><option value="margin">利润率高的在前</option><option value="want">想要人数多的在前</option><option value="new">最新的在前</option></select></div>
           <div id="queue" role="listbox" aria-label="有利润的商品"></div>
         </div>
@@ -71,12 +76,16 @@
     </section>
 
     <section data-page="range" hidden>
+      <div class="tabs m" id="rangeTabs"><button data-part="peer" class="on">同行</button><button data-part="seed">搜索词</button></div>
+      <div data-part="peer">
       <div class="page-head"><h2>同行 <small id="peerN"></small></h2></div>
       <form class="card pad addpeer" id="peerForm">
         <label><span>同行的闲鱼主页网址</span><input name="url" required maxlength="300" placeholder="https://www.goofish.com/personal?userId=…"></label>
         <button>添加同行</button></form>
       <p class="hint">程序会自己认出常卖日版碟的卖家，每轮看两家的主页。他们刚卖掉的艺人会搜得更勤，卖价高的单品会直接去挖煤姬找。</p>
       <div class="card scroll"><table><thead><tr><th>开</th><th>同行</th><th class="num">在售</th><th class="num">已售出</th><th class="num">上次以来新卖出</th><th>卖掉的</th><th>上次看</th><th></th></tr></thead><tbody id="peers"></tbody></table></div>
+      </div>
+      <div data-part="seed">
       <div class="page-head sub"><h2>搜索词 <small id="rangeN"></small></h2></div>
       <form class="card pad addseed" id="seedForm">
         <label><span>名称</span><input name="label" maxlength="60" placeholder="Aimer"></label>
@@ -85,6 +94,7 @@
         <button class="primary">添加范围</button></form>
       <p class="hint">每轮挑 24 个去挖煤姬搜。越赚钱的搜得越勤，最快 6 小时一次；一直没利润的最慢三天一次。</p>
       <div class="card scroll"><table><thead><tr><th>开</th><th>名称</th><th>日文搜索词</th><th>必须有的名字</th><th class="num">有利润的</th><th>多久搜一次</th><th>上次搜</th><th></th></tr></thead><tbody id="seeds"></tbody></table></div>
+      </div>
     </section>
 
     <section data-page="set" hidden>
@@ -111,12 +121,13 @@
           <button id="logout" hidden>退出登录</button><button id="quit" hidden>退出 Kuro</button></div>
       </div>
       <form class="card pad" id="feeForm"><h2>费用参数</h2>
-        <p class="hint">改完后，全部利润会重新计算。拿到挖煤姬账单后先改国际运费。</p>
+        <p class="hint">手续费、国际运费和税按挖煤姬公布的价目自动算。改完后，全部利润会重新计算。</p>
         <div class="fees" id="fees"></div><button class="primary">保存费用</button></form>
     </section>
   </main>
 </div>
 
+<dialog id="ways" aria-label="打开这件商品"></dialog>
 <div id="toast" role="status"><span></span><button>撤销</button></div>
 <script src="/app.js"></script>
 </body>

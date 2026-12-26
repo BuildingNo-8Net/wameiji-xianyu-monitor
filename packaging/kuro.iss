@@ -1,5 +1,5 @@
 ; 由 build.py 调用。装到当前用户目录，不需要管理员权限。
-#define Ver "2.0.0"
+#define Ver "2.1.0"
 [Setup]
 AppId={{6B0C4B0E-6B0B-4B53-9C55-9E0B7C2D4A17}
 AppName=Kuro 闲鱼猎手

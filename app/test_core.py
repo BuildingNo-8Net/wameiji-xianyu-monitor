@@ -35,21 +35,28 @@ class Base(unittest.TestCase):
 
 
 class CostTest(Base):
-    def test_cost_matches_pilot_box(self):
-        # 试点箱表格里 Aimer 1400 日元：落地 ¥95.1，利润 ¥61.3
-        f, w = self.s.fees(), {"xy_price": 205, "weight_g": 180, "extra_ship": 0}
-        self.assertAlmostEqual(core.landed_cost(1400, "paypay", w, f), 95.1, delta=0.2)
-        self.assertAlmostEqual(core.profit(1400, "paypay", w, f), 61.3, delta=0.3)
-        self.assertAlmostEqual(core.landed_cost(1400, "rakuten", w, f) - core.landed_cost(1400, "mercari", w, f), 450 * f["rate"], delta=0.01)
+    def test_cost_follows_published_fees(self):
+        f = {**self.s.fees(), "rate": 0.043}
+        self.assertEqual([core.proxy_jpy(*a) for a in ((1400, "mercari"), (8000, "mercari"), (20000, "mercari"), (1000, "surugaya"), (3000, "surugaya"))], [200, 240, 300, 50, 90])
+        self.assertEqual([core.jp_ship(*a, f) for a in ((1400, "mercari"), (1400, "surugaya"), (1500, "surugaya"), (1400, "rakuten"))], [0, 440, 0, 450])
+        self.assertEqual([core.freight_jpy(g, r) for g, r in ((500, 0), (1890, 0), (3200, 0), (1890, 1), (1890, 2), (2500, 3))], [800, 1500, 2970, 3400, 2200, 3650])
+        # 1400 日元的 CD：(1400+200)×0.043 加 13% 税，再摊 180 g 的运费和加固
+        cd = {"weight_g": 180, "title": "Aimer CD"}
+        self.assertAlmostEqual(core.landed_cost(1400, "paypay", cd, f), 1600 * 0.043 * 1.13 + 180 * 1800 * 0.043 / 1590, delta=0.01)
+        self.assertGreater(core.landed_cost(1400, "paypay", {**cd, "title": "Aimer LP"}, f), core.landed_cost(1400, "paypay", cd, f))
+        self.assertGreater(core.landed_cost(1400, "paypay", cd, {**f, "own_per_kg": 90}), core.landed_cost(1400, "paypay", cd, f))
 
-    def test_full_box_matches_average_model(self):
-        f = self.s.fees()
-        picks = [{"jpy": 1000, "weight_g": f["box_goods_g"] / 5, "extra_ship": 0, "sell": 200, "site": "mercari"} for _ in range(5)]
-        one = core.profit(1000, "mercari", {**picks[0], "xy_price": 200}, f)
-        self.assertAlmostEqual(core.box_total(picks, f)["profit"], one * 5, delta=1)
+    def test_box_tax_and_limits(self):
+        f = {**self.s.fees(), "rate": 0.04}
+        box = lambda n, jpy: core.box_total([{"jpy": jpy, "weight_g": 130, "extra_ship": 0, "sell": 200, "site": "mercari", "title": "CD"}] * n, f)
+        self.assertEqual(box(4, 1800)["tax"], 0)             # 320 元 × 13% = 41.6，免征
+        self.assertEqual(box(5, 1800)["tax"], 52)            # 过了 50 元就全额交
+        self.assertEqual(box(12, 300)["ship"], round((1500 + 300 + 200) * 0.04))  # 第 11 件起每件 100 日元合单费
+        self.assertTrue(any("2000" in t for t in box(12, 5000)["tips"]))
+        self.assertEqual(core.box_total([], f)["tips"], [])
 
     def test_bad_input_rejected(self):
-        for bad in ({"rate": 0}, {"rate": "nan"}, {"proxy_jpy": -1}):
+        for bad in ({"rate": 0}, {"rate": "nan"}, {"wrap_jpy": -1}, {"route": 4}, {"route": 0.5}):
             self.assertRaises(ValueError, self.s.save_fees, bad)
         for bad in ({"every": 5}, {"min_jpy": 9000}, {"start": 24}, {"max_jpy": "x"}):
             self.assertRaises(ValueError, self.f.save_rules, bad)
@@ -57,8 +64,24 @@ class CostTest(Base):
 
 class MatchTest(unittest.TestCase):
     def same(self, jp, cn, alias="Aimer"):
-        pool = [{"id": "1", "title": cn, "cny": 100, "want": 0, "img": "", "flat": D.flat(cn), "ed": D.edition(cn)}]
+        pool = [{"id": "1", "title": cn, "cny": 100, "want": 0, "img": "", "flat": D.flat(cn), "ed": D.edition(cn), "back": D.back(cn)}]
         return bool(D.match(jp, alias, pool))
+
+    def test_truncated_title_matched_backwards(self):
+        for jp, cn, al in (
+            ("akiko mood indigo CD", "日版 SACD 首版 akiko 菊地晶子 Mood Ind", ""),
+            ("MONGOL800 MESSAGE CD アルバム モンパチ", "MONGOL800《MESSAGE》日版CD", "MONGOL800"),
+        ):
+            self.assertTrue(self.same(jp, cn, al), jp)
+        for jp, cn, al in (
+            ("【中古】 Akiko (Jazz) アキコ / Mood Swings 【SACD】", "日版 SACD 首版 akiko 菊地晶子 Mood Ind", ""),
+            ("back number / スーパースター【CD】", "日本潮牌高街BACK NUMBER插画师联名款长袖T恤", ""),
+            ("【中古】キャラカード Ado/A トレーディングカード 「CD 初夏」 封入特典", "Ado《初夏》日版CD", "Ado"),
+            ("米津玄師 LOST CORNER 映像盤(CD+BD)", "米津玄师 LOST CORNER 通常盘 日版 CD", "米津玄师|米津玄師"),
+            ("Summer Pockets REFLECTION BLUE EDM Arrange Album CD", "Summer Pockets REFLECTION BLUE 主题曲CD", "Summer Pockets"),
+            ("Aimer Walpurgis CD+Blu-ray 未開封", "Aimer Walpurgis 通常盘 CD", "Aimer"),
+        ):
+            self.assertFalse(self.same(jp, cn, al), jp)
 
     def test_same_item(self):
         for jp, cn, al in (
@@ -259,6 +282,16 @@ class PeerTest(Base):
         self.visit([(3, 100, "日版CD 丙"), *old, (4, 100, "日版CD 翻得更深才看到的旧货")])
         self.assertEqual(self.p.rows()[0]["fresh"], 1)
 
+    def test_your_seller_needs_no_japan_word(self):
+        self.visit([(1, 290, "Mili Mag Mell 专辑 绝版首专"), (2, 300, "韩版 Mili Miracle Milk 专辑")])
+        self.p.learn()
+        self.assertEqual(list(self.seed_rows("shop")), ["Mili Mag Mell"])
+
+    def test_your_seller_live_goods_count_too(self):
+        self.visit([], [(1, 500, "Mili Millennium Mother 通常版 有侧")])
+        self.p.learn()
+        self.assertEqual(self.seed_rows("shop")["Mili Millennium Mother"]["note"], "同行甲在售 ¥500")
+
     def test_live_then_sold_is_fresh(self):
         self.visit([(1, 100, "日版CD 甲")], [(5, 150, "日版CD 丁")])
         self.visit([(1, 100, "日版CD 甲"), (5, 150, "日版CD 丁")])
@@ -268,12 +301,12 @@ class PeerTest(Base):
         self.visit([(1, 148, "日版 首版 DECO*27《GHOST》初音未来专辑CD"), (2, 146, "日版 正版 Hitorie ヒトリエ HOWLS 通常盘"), (3, 200, "美版 正版 Taylor Swift Fearless CD"),
                     (4, 900, "专拍"), (5, 128, "Aimer Walpurgis 日版 初回限定盘 CD"), (6, 90, "东方神起 日版CD 甲"), (7, 90, "东方神起《乙》日版CD"), (8, 90, "东方神起 丙 日版CD")])
         self.p.learn()
-        hunts = self.seed_rows("hunt")
+        hunts = self.seed_rows("shop")  # 自己加的卖家
         self.assertEqual(set(hunts), {"DECO*27 GHOST", "Hitorie ヒトリエ HOWLS", "Aimer Walpurgis"})
         self.assertEqual(self.seed_rows("artist")["东方神起"]["keywords"], "東方神起 CD 限定")
         self.assertGreater(next(s for s in self.f.seeds() if s["label"] == "Aimer")["heat"], 0)
         self.p.learn()
-        self.assertEqual(len(self.seed_rows("hunt")), 3)
+        self.assertEqual(len(self.seed_rows("shop")), 3)
 
     def test_sold_price_is_evidence_but_live_price_leads(self):
         self.f.add_items(self.seed, [item("a", 1200)])
@@ -316,7 +349,7 @@ class PeerTest(Base):
 
     def test_track_list_is_not_the_product(self):
         self.f.add_items(self.seed, [item("a", 1200)])
-        self.f.add_xy([xy(1, 900, "Aimer 精选专辑 日版CD+BD 初回限定 ●daydream ●ninelie"), xy(2, 300), xy(3, 500, "Aimer daydream 初回限定盘A CD+BD 日版 价格看图")])
+        self.f.add_xy([xy(1, 900, "Aimer 精选专辑 日版CD+BD 初回限定 ●daydream ●ninelie"), xy(2, 300), xy(3, 500, "Aimer daydream 初回限定盘A CD+BD 日版 价格看图"), xy(4, 250, "Aimer「daydream」「DAWN」「Penny Rain」初回限定盘A CD+BD")])
         self.f.price(self.key())
         self.assertEqual([k["cny"] for k in self.f.feed(True)[0]["xy"]], [300])
 
@@ -325,6 +358,55 @@ class PeerTest(Base):
         self.f.add_xy([xy(1, 900, "Aimer daydream 初回限定盘A CD+BD 日版 四张均为拆封 不拆出"), xy(2, 300)])
         self.f.price(self.key())
         self.assertEqual([k["cny"] for k in self.f.feed(True)[0]["xy"]], [300])
+
+    def test_unsearched_goods_queue_by_usual_price(self):
+        """没瞄到同款的，按这个艺人在闲鱼的中位价估：便宜的先查，不值得的排最后。"""
+        self.f.add_items(self.seed, [item("a", 5900, "Aimer DAWN 初回限定盤A CD"), item("b", 900, "Aimer sleepless nights 初回限定盤A CD")])
+        self.f.add_xy([xy(i, 150 + i, f"Aimer 其他专辑{n} 初回限定盘 CD") for i, n in enumerate("甲乙丙")])
+        self.assertEqual(["sleepless" in p["query"] for p in self.f.next_products(9)], [True, False])
+
+    def test_fill_stops_before_tax(self):
+        names = ["daydream", "sleepless nights", "Penny Rain", "Sun Dance", "Midnight Sun", "After Dark", "Walpurgis"]
+        self.f.add_items(self.seed, [item(n, 2000, f"Aimer {n} 初回限定盤 CD") for n in names])
+        self.f.add_xy([xy(i, 400, f"Aimer {n} 初回限定盘 CD 日版", 300) for i, n in enumerate(names)])
+        with self.s.db() as c:
+            keys = [r[0] for r in c.execute("SELECT key FROM product")]
+        for k in keys:
+            self.f.price(k)
+        got, f = self.f.fill([]), self.s.fees()
+        self.assertEqual(len(got), 4)  # 每件约 ¥95，四件税额刚好在 50 元以内
+        self.assertEqual(core.box_total([{**x, "site": "mercari", "extra_ship": 0} for x in got], f)["tax"], 0)
+
+    def test_two_digit_and_roman_volumes_differ(self):
+        jp = "【中古】同人音楽CDソフト AD：PIANO %s / DIVERSE SYSTEM"
+        hs = "HARDCORE SYNDROME %s / HARDCORE TANO*C 同人音楽CD"
+        for a, b, same in ((jp % "VI", "Diverse System AD:PIANO VI 同人CD", True), (jp % "X", "Diverse System AD:PIANO 10 同人CD", True), (jp % "VI", "Diverse System AD:PIANO X 同人CD", False),
+                           (jp % "VI", "Diverse System AD:PIANO 同人CD", False), (hs % "20", "HARDCORE TANO*C HARDCORE SYNDROME 20 同人CD 全新", True), (hs % "20", "HARDCORE TANO*C HARDCORE SYNDROME 19 同人CD", False)):
+            self.assertEqual(D.same_edition(D.edition(a), D.edition(b)), same, (a, b))
+        self.assertIn("20", D.xy_query(hs % "20", "", D.identify(hs % "20")))
+        self.assertNotEqual(D.identify(jp % "VI")["key"], D.identify(jp % "X")["key"])
+
+    def test_boxed_game_is_the_game_itself(self):
+        jp, al = "【中古】WindowsXP Rewrite[初回限定版]", "Rewrite|罚抄"
+        self.f.save_seed({"label": "Rewrite 初回限定版", "keywords": "Rewrite 初回限定版 key", "alias": al})
+        sid = next(s["id"] for s in self.f.seeds() if s["label"] == "Rewrite 初回限定版")
+        self.f.add_items(sid, [item("rw", 3200, title=jp)])
+        names = ["全新未拆 Key社 罚抄 Rewrite 初回限定版", "Rewrite 初回限定版 特典挂画", "Rewrite Harvest festa 初回限定版", "PSV Rewrite 初回限定版", "Rewrite 原声 CD 初回限定版", "Key Rewrite 通常版"]
+        self.f.add_xy([xy(i, 300, t) for i, t in enumerate(names, 1)])
+        self.assertEqual([x["title"] for x in D.match(jp, al, self.f.pool())], names[:1])
+        self.assertEqual(D.xy_query(jp, al, D.identify(jp, al)), "Rewrite 初回限定版")
+        self.assertIsNone(D.identify("Aimer 初回限定盤 CD", "Aimer"))
+        for t in ("Fate/stay night 8〈初回限定版〉", "Fate/stay night 1(初回限定版)", "Fate/stay night 初回限定版"):  # 动画分卷，或看不出是不是游戏
+            self.assertFalse((D.identify(t, "Fate/stay night") or {}).get("box"), t)
+        self.assertTrue(D.identify("【中古】Windows98 Fate/stay night[初回限定版]", "Fate/stay night")["box"])
+
+    def test_wanted_item_is_never_given_up(self):
+        self.f.save_seed({"label": "Lily Revolution", "keywords": "Lily Revolution CD", "want": "有人在收"})
+        s = next(x for x in self.f.plan() if x["label"] == "Lily Revolution")
+        self.assertEqual((s["kind"], s["hours"], D.seed_query(s)), ("want", 20, "Lily Revolution"))
+        for _ in range(4):
+            self.f.settle([s["id"]])
+        self.assertEqual(next(x for x in self.f.seeds() if x["id"] == s["id"])["enabled"], 1)
 
     def test_numbered_sequels_differ(self):
         a, b = (D.edition(f"YOASOBI THE BOOK {n} 完全生産限定盤") for n in (2, 3))

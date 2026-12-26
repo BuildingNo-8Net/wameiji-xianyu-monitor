@@ -5,7 +5,42 @@ const yen = (n) => Math.round(n).toLocaleString("zh-CN") + " 日元";
 const cny = (n) => (n < 0 ? "−¥" : "¥") + Math.abs(Math.round(n * 10) / 10).toLocaleString("zh-CN");
 const ago = (s) => { const m = (Date.now() - new Date(s)) / 6e4; return m < 1 ? "刚刚" : m < 60 ? Math.floor(m) + " 分钟前" : m < 1440 ? Math.floor(m / 60) + " 小时前" : Math.floor(m / 1440) + " 天前"; };
 const pic = (src, cls) => (src ? h("img", { src, alt: "", loading: "lazy", className: cls || "" }) : h("span", { className: "noimg" }));
-const link = (props, ...kids) => h("a", { target: "_blank", rel: "noopener noreferrer", ...props }, ...kids);
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent), MOBILE = IOS || /Android/i.test(navigator.userAgent);
+/* 手机上：闲鱼换成 App 认得的网址，装了闲鱼会直接跳过去；挖煤姬没有公开的商品跳转网址，先弹出几种打开方式 */
+const link = ({ goods, ...props }, ...kids) => {
+  if (!MOBILE) return h("a", { target: "_blank", rel: "noopener noreferrer", ...props }, ...kids);
+  const u = props.href, id = u.match(/goofish\.com\/item\?id=(\d+)/)?.[1], who = u.match(/goofish\.com\/personal\?userId=(\d+)/)?.[1];
+  if (id) return h("a", { ...props, href: "https://h5.m.goofish.com/item?id=" + id }, ...kids);
+  if (who) return h("a", { ...props, href: "https://pages.goofish.com/sharexy?bft=personal&bfp=" + encodeURIComponent(JSON.stringify({ userId: who })) }, ...kids);
+  if (/meruki\.cn\/mall\//.test(u)) return h("a", { ...props, onclick: (e) => { e.preventDefault(); openWays(u, goods || props.title || ""); } }, ...kids);
+  return h("a", { target: "_blank", rel: "noopener noreferrer", ...props }, ...kids);
+};
+async function copyText(t) {
+  const n = h("textarea", { value: t, readOnly: true }); $("ways").append(n); n.select(); n.setSelectionRange(0, t.length);
+  const ok = document.execCommand("copy"); n.remove(); // 先用当场就能复制完的老办法：下一步马上要跳去 App，等不了
+  if (ok) return true;
+  try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
+}
+/* 挖煤姬商品 → 日本原链接。它的 App 能认复制来的这种链接，直接找到那一件；没有原链接的平台返回空 */
+function origin(url) {
+  const [, site, raw] = url.match(/mall\/(\w+)\/detail\/([^/?]+)/) || [], id = decodeURIComponent(raw || "");
+  const text = site !== "rakuma" && /^(?:[0-9a-f]{2}){12,}$/.test(id) ? id.replace(/../g, (x) => String.fromCharCode(parseInt(x, 16))) : id, m = text.match(/mercari\.com\/jp\/items\/(m\d+)/)?.[1] || (site === "mercari" && /^m\d+$/.test(id) ? id : "");
+  if (m) return "https://jp.mercari.com/item/" + m;
+  if (/^https:\/\//.test(text)) return text;
+  return site === "rakuma" ? "https://item.fril.jp/" + id : site === "paypay" && /^z\d+$/.test(id) ? "https://paypayfleamarket.yahoo.co.jp/item/" + id : "";
+}
+function openWays(url, title) {
+  const box = $("ways"), jp = origin(url), what = jp ? "商品链接" : "商品名";
+  const done = h("p", { className: "hint", role: "status" }, jp ? "打开 App 后点一下搜索框，它会提示这件商品，点进去就是。没提示就粘贴搜索。" : "这件没有日本原链接，打开 App 后把商品名粘贴到搜索框。");
+  const copied = (t) => (ok) => { done.textContent = ok ? `${t}复制好了，到挖煤姬 App 里点一下搜索框，没提示就粘贴。` : "没复制上，长按上面的商品名手动复制。"; };
+  box.replaceChildren(...[h("p", { className: "goods", lang: "ja" }, title), done,
+    h("a", { className: "btn primary", href: "wameiji://main", onclick: () => { copyText(jp || title); } }, `复制${what}并打开挖煤姬`),
+    IOS && h("a", { className: "btn", href: "https://app.meruki.cn/", onclick: () => { copyText(jp || title); } }, "上面打不开时点这个"),
+    jp && h("button", { onclick: () => copyText(jp).then(copied("商品链接")) }, "只复制商品链接"),
+    h("button", { onclick: () => copyText(title).then(copied("商品名")) }, "只复制商品名"),
+    h("button", { className: "quiet", onclick: () => box.close() }, "关闭")].filter(Boolean));
+  box.showModal();
+}
 const STAGES = [["want", "待下单"], ["bought", "已买"], ["listed", "已上架"], ["sold", "已卖出"]];
 const VIEWS = ["find", "box", "range", "set"];
 
@@ -25,7 +60,9 @@ async function load() {
     const j = await api("/api/state?v=" + ver);
     if (j.same) return;
     if (data && data.app !== j.app) return location.reload(); // 程序更新过，换成新页面
+    const first = !data;
     data = j; ver = j.v; render();
+    if (first && phone.matches && view === "find" && data.feed.length > 1 && !localStorage.swiped) { localStorage.swiped = 1; toast("在商品上左右滑，换下一款"); }
   } catch (e) { say(e instanceof TypeError ? "连不上家里的电脑，看看 Kuro 还开着没有" : e.message, "error"); }
 }
 async function act(path, body, done, back) {
@@ -74,7 +111,17 @@ function rows() {
   const q = query(), k = $("sort").value, by = k === "new" ? (a, b) => b.first_seen.localeCompare(a.first_seen) : (a, b) => b[k] - a[k];
   return data.feed.filter((x) => !q || (x.label + x.jp.map((i) => i.title).join() + x.xy.map((i) => i.title).join()).toLowerCase().includes(q)).sort(by);
 }
-function choose(key) { if (cur !== key) { cur = key; use = {}; } renderFind(); }
+const phone = matchMedia("(max-width: 820px)");
+let part = "jp"; // 手机上一次只列一边的在售
+function asList(on) { // 手机：小图条和整页列表来回切
+  document.querySelector(".split").classList.toggle("list", on);
+  $("asList").textContent = on ? "逐个看" : "看列表"; $("asList").setAttribute("aria-pressed", on);
+}
+function toTop() { // 手机：换一款后回到这款的开头
+  const y = document.querySelector(".queue").getBoundingClientRect().top;
+  if (phone.matches && y < 0) scrollTo({ top: scrollY + y - 8, behavior: calm.matches ? "auto" : "smooth" });
+}
+function choose(key) { if (cur !== key) { cur = key; use = {}; } asList(false); renderFind(); toTop(); }
 function renderFind() {
   const list = rows();
   let i = list.findIndex((x) => x.key === cur);
@@ -114,10 +161,12 @@ function renderDetail(x) {
   const scroll = same ? [...box.querySelectorAll(".links")].map((n) => n.scrollTop) : [];
   renderDetail.key = x.key;
   renderDetail.last = p;
+  const seg = h("div", { className: "seg m" }, ...[["jp", `挖煤姬 ${x.jp.length} 件`], ["xy", `闲鱼 ${x.xy.length} 件`]].map(([k, t]) => h("button", { ariaPressed: part === k, onclick: () => { part = k; renderDetail(x); } }, t)));
+  box.dataset.part = part;
   const xyGood = x.xy.filter((i) => !i.odd), refSold = p.xy.sold;
   const OBI = { y: "有侧封", n: "无侧封" };
   const obi = h("p", { className: "obi" }, "侧封", ...["y", "n"].map((v) => h("button", { ariaPressed: p.jp.obi === v, title: "看过商品图后点一下，利润会按有没有侧封重算；再点一次撤销", onclick: () => { cur = x.key; act("/api/obi", { url: p.jp.url, v: p.jp.obi_set && p.jp.obi === v ? "" : v }); } }, v === "y" ? "有" : "没有")), h("small", {}, p.jp.obi_set ? "你确认过" : p.jp.obi ? "按标题判断" : "标题没写，看图后点"));
-  const hero = (i, url, tag, price, sub) => [link({ className: "hero", href: url, title: "打开原商品" }, pic(i.img), h("i", {}, tag)), link({ className: "name", href: url }, i.title), h("p", { className: "price" }, price, h("small", {}, sub))];
+  const hero = (i, url, tag, price, sub) => [link({ className: "hero", href: url, title: "打开原商品", goods: i.title }, pic(i.img), h("i", {}, tag)), link({ className: "name", href: url, goods: i.title }, i.title), h("p", { className: "price" }, price, h("small", {}, sub))];
   const row = (i, o) => h("li", { className: (o.on ? "on" : "") + (o.odd ? " odd" : "") },
     h("button", { className: "tag", title: "用这个价算利润", ariaPressed: o.on, onclick: () => { use = { ...use, ...o.use }; renderDetail(x); } }, o.price),
     link({ href: o.url, title: i.title }, pic(i.img), h("span", {}, h("span", { className: "t" }, clean(i.title)), h("small", {}, o.sub))),
@@ -131,9 +180,10 @@ function renderDetail(x) {
       h("div", { className: "gain" },
         h("div", { className: "big" }, h("span", {}, "毛利"), h("b", { className: p.profit < 0 ? "minus" : "" }, cny(Math.round(p.profit)))),
         h("div", { className: "big rate" }, h("span", {}, "利润率"), h("b", { className: p.profit < 0 ? "minus" : "" }, pct(p.margin))),
-        h("dl", {}, ...[["挖煤姬买价", cny(p.jp.cny)], ["运费和手续费", cny(Math.round(p.jp.landed - p.jp.cny))], ["到手成本", cny(Math.round(p.jp.landed)), 1], [refSold ? "同行卖出价" : "闲鱼挂价", cny(p.xy.cny)], ["折价扣费后到手", cny(Math.round(p.xy.net)), 1], ["风险预留", cny(Math.round(p.jp.landed * x.risk))]].map(([k, v, b]) => h("div", { className: b ? "sum1" : "" }, h("dt", {}, k), h("dd", {}, v)))),
+        h("button", { className: "m quiet more", ariaExpanded: box.classList.contains("cost"), onclick: (e) => e.target.setAttribute("aria-expanded", box.classList.toggle("cost")) }, "成本明细"),
+        h("dl", {}, ...[["挖煤姬买价", cny(p.jp.cny)], ["运费、手续费和税", cny(Math.round(p.jp.landed - p.jp.cny))], ["到手成本", cny(Math.round(p.jp.landed)), 1], [refSold ? "同行卖出价" : "闲鱼挂价", cny(p.xy.cny)], ["折价扣费后到手", cny(Math.round(p.xy.net)), 1], ["风险预留", cny(Math.round(p.jp.landed * x.risk))]].map(([k, v, b]) => h("div", { className: b ? "sum1" : "" }, h("dt", {}, k), h("dd", {}, v)))),
         proof(x),
-        xyGood.length > 2 ? h("p", { className: "mid" }, `按闲鱼中位价 ${cny(x.mid)} 卖`, h("b", {}, `赚 ${cny(Math.round(p.mid))}`)) : h("p", { className: "mid warn" }, `闲鱼只有 ${xyGood.length} 件可参考，价格别太当真`)),
+        xyGood.length > 2 ? h("p", { className: "mid" }, `按闲鱼中位价 ${cny(x.mid)} 卖`, h("b", {}, `赚 ${cny(Math.round(p.mid))}`)) : h("p", { className: "mid warn" }, `闲鱼只有 ${xyGood.length} 件可参考，价格别太当真`)), seg,
       h("div", { className: "side cnside" }, h("h3", {}, "闲鱼", h("small", {}, `${x.xy_n} 件在售 · ${ago(x.xy_at)}查`)),
         ...hero(p.xy, p.xy.url, refSold ? "已卖出" : p.xy.id === x.xy_id ? "最便宜" : "你选的", cny(p.xy.cny), p.xy.want ? ` ${p.xy.want} 人想要` : ""), h("p", { className: "obi" }, "侧封", h("small", {}, OBI[p.xy.obi]?.replace("侧封", "") || "没写")),
         strip(x.xy.map((i) => ({ v: i.cny, on: i === p.xy, odd: i.odd })), cny),
@@ -168,7 +218,7 @@ function strip(list, fmt) {
   const v = list.map((i) => i.v), lo = Math.min(...v), hi = Math.max(...v), at = (n) => (hi > lo ? ((n - lo) / (hi - lo)) * 100 : 50);
   return h("div", { className: "strip" }, h("div", {}, ...list.map((i) => h("i", { className: (i.on ? "on" : "") + (i.odd ? " odd" : ""), style: `left:${at(i.v)}%`, title: fmt(i.v) }))), h("small", {}, fmt(lo)), h("small", {}, fmt(hi)));
 }
-function next(x) { const l = rows(), i = l.findIndex((k) => k.key === x.key); cur = (l[i + 1] || l[i - 1] || x).key; use = {}; }
+function next(x) { const l = rows(), i = l.findIndex((k) => k.key === x.key); cur = (l[i + 1] || l[i - 1] || x).key; use = {}; toTop(); }
 function take(x) {
   if (!x) return;
   const p = pair(x), keep = use; next(x);
@@ -177,9 +227,26 @@ function take(x) {
 function hide(x) { if (x) { next(x); act("/api/hide", { keys: x.keys }, "以后不再推荐这一款", () => { cur = x.key; act("/api/hide", { keys: x.keys, on: false }); }); } }
 function notSame(x, id) { if (x) act("/api/not-same", { keys: x.keys, id }, "记住了，以后不拿它比", () => { cur = x.key; act("/api/not-same", { keys: x.keys, id, on: false }); }); }
 function move(d) { const l = rows(); if (l.length) choose(l[Math.max(0, Math.min(l.length - 1, l.findIndex((x) => x.key === cur) + d))].key); }
+/* 手机：在商品上左右滑，换上一款下一款。竖着滑还是滚页面 */
+{
+  const box = $("detail"); let from = null, dx = 0;
+  const put = (v) => { const n = box.querySelector(".compare"); if (n) n.style.transform = v ? `translateX(${v}px)` : ""; };
+  const edge = () => { const l = rows(), i = l.findIndex((x) => x.key === cur); return dx < 0 ? i >= l.length - 1 : i <= 0; };
+  box.addEventListener("pointerdown", (e) => { from = phone.matches && e.pointerType === "touch" && e.isPrimary && e.clientX > 24 && e.clientX < innerWidth - 24 ? { x: e.clientX, id: e.pointerId } : null; dx = 0; });
+  box.addEventListener("pointermove", (e) => { if (from?.id !== e.pointerId) return; dx = e.clientX - from.x; put(Math.abs(dx) < 10 ? 0 : edge() ? dx / 5 : dx); });
+  const end = (e) => {
+    if (from?.id !== e.pointerId) return;
+    const go = e.type === "pointerup" && Math.abs(dx) > 70 && !edge(), d = dx < 0 ? 1 : -1, n = box.querySelector(".compare");
+    from = null;
+    if (go) { move(d); play(box.querySelector(".compare"), [{ transform: `translateX(${d * 60}px)`, opacity: 0 }, {}], 260); }
+    else if (n) { put(0); play(n, [{ transform: `translateX(${edge() ? dx / 5 : dx}px)` }, {}], 220); }
+  };
+  box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
+}
 
 /* ---------- 装箱 ---------- */
-const numCell = (value, save, label, ph) => h("input", { type: "number", step: "any", min: 0, value: value ?? "", placeholder: ph ?? "", ariaLabel: label, onchange: (e) => save(e.target.value) });
+const numCell = (value, save, label, ph) => h("input", { type: "number", inputMode: "decimal", step: "any", min: 0, value: value ?? "", placeholder: ph ?? "", ariaLabel: label, onchange: (e) => save(e.target.value) });
+const cell = (t, n) => { const d = h("td", { className: "num cell" }, n); d.dataset.t = t; return d; };
 function renderBox() {
   const q = query(), all = data.picks, rows = all.filter((p) => p.state === stage && (!q || (p.name + p.title).toLowerCase().includes(q)));
   picked = new Set([...picked].filter((id) => rows.some((p) => p.id === id)));
@@ -188,31 +255,40 @@ function renderBox() {
   const add = (k) => rows.reduce((n, p) => n + (p[k] || 0), 0);
   const stat = (t, v, hot) => h("div", { className: hot ? "hot" : "" }, h("span", {}, t), h("b", {}, v));
   const full = rows.filter((p) => p.sold_cny != null && p.paid_cny != null);
-  const stats = stage === "want" ? [stat("整箱估计赚", cny(b.profit), 1), stat("件数", b.n), stat("商品价", yen(b.jpy)), stat("总重", (b.weight / 1000).toFixed(2) + " kg"), stat("到手总成本", cny(b.cost))]
+  const stats = stage === "want" ? [stat("整箱估计赚", cny(b.profit), 1), stat("件数", b.n), stat("商品价", yen(b.jpy)), stat("总重", (b.weight / 1000).toFixed(2) + " kg"), stat("运费和加固", cny(b.ship)), stat("税", b.tax ? cny(b.tax) : "免"), stat("到手总成本", cny(b.cost))]
     : stage === "sold" ? [stat("实际赚", full.length ? cny(full.reduce((n, p) => n + p.sold_cny - p.paid_cny, 0)) : "—", 1), stat("当时估计", cny(full.reduce((n, p) => n + p.profit, 0))), stat("算进来的", `${full.length} / ${rows.length} 件`)]
       : [stat("估计赚", cny(add("profit")), 1), stat("件数", rows.length), stat("实付合计", cny(add("paid_cny")))];
   const to = (state, t) => { const ids = sel; act("/api/picks", { ids, state }, `${ids.length} 件改为${t}`, () => act("/api/picks", { ids, state: stage })); picked.clear(); };
   const next = STAGES[i + 1], prev = STAGES[i - 1], what = picked.size ? `选中的 ${picked.size} 件` : "全部";
   $("boxSum").replaceChildren(rows.length ? h("div", { className: "card sum" }, ...stats, h("div", { className: "batch" },
+    stage === "want" ? h("button", { title: "从机会最好的往下拿，到要交税或运费跳档为止", onclick: fill }, "帮我配满") : null,
     stage === "want" ? h("button", { onclick: () => copy(rows.filter((p) => sel.includes(p.id))) }, "复制链接") : null,
     prev && picked.size ? h("button", { onclick: () => to(...prev) }, "退回" + prev[1]) : null,
-    next ? h("button", { className: "primary", onclick: () => to(...next) }, `${what}标为${next[1]}`) : null)) : "");
+    next ? h("button", { className: "primary", onclick: () => to(...next) }, `${what}标为${next[1]}`) : null),
+    stage === "want" && b.tips?.length ? h("p", { className: "tips" }, ...b.tips.map((t) => h("span", {}, t)), h("small", {}, "这箱各走法的运费：" + b.routes.map((r) => `${r.name} ${cny(r.cny)}`).join("，"))) : null) : "");
   const put = (p, k) => (v) => act("/api/picks", { ids: [p.id], [k]: v });
-  $("boxList").replaceChildren(!rows.length ? h("div", { className: "card empty" }, h("p", {}, q ? "没有符合筛选的商品。" : stage === "want" ? "箱子还是空的。在发现页按 B 把商品放进来。" : "这里还没有商品。")) :
+  $("boxList").replaceChildren(!rows.length ? h("div", { className: "card empty" }, h("p", {}, q ? "没有符合筛选的商品。" : stage === "want" ? "箱子还是空的。在发现页把商品放进来，或者让 Kuro 先配一箱，你再删改。" : "这里还没有商品。"), !q && stage === "want" && data.feed.length ? h("button", { className: "primary", onclick: fill }, "帮我配一箱") : null) :
     h("div", { className: "card scroll" }, h("table", {},
       h("thead", {}, h("tr", {}, h("th", {}, h("input", { type: "checkbox", ariaLabel: "全选", checked: picked.size === rows.length, onchange: (e) => { picked = new Set(e.target.checked ? rows.map((p) => p.id) : []); renderBox(); } })), h("th"), h("th", {}, "商品"),
         h("th", { className: "num" }, "日元价"), h("th", { className: "num" }, "估重 g"), h("th", { className: "num" }, "卖价 ¥"),
         stage === "want" ? null : h("th", { className: "num" }, "实付成本 ¥"), stage === "sold" ? h("th", { className: "num" }, "实收 ¥") : null, h("th", { className: "num" }, "赚"), h("th"))),
       h("tbody", {}, ...rows.map((p) => {
         const real = p.sold_cny != null && p.paid_cny != null;
-        return h("tr", {}, h("td", {}, h("input", { type: "checkbox", ariaLabel: "选中 " + p.name, checked: picked.has(p.id), onchange: (e) => { e.target.checked ? picked.add(p.id) : picked.delete(p.id); renderBox(); } })),
-          h("td", {}, pic(p.img)), h("td", {}, link({ href: p.url }, p.name), h("small", {}, `${p.site_name} · ${p.title}`)),
-          h("td", { className: "num" }, numCell(p.jpy, put(p, "jpy"), "日元价")), h("td", { className: "num" }, numCell(p.weight_g, put(p, "weight_g"), "估重")), h("td", { className: "num" }, numCell(p.sell, put(p, "sell"), "卖价")),
-          stage === "want" ? null : h("td", { className: "num" }, numCell(p.paid_cny, put(p, "paid_cny"), "实付成本", "估 " + p.cost)),
-          stage === "sold" ? h("td", { className: "num" }, numCell(p.sold_cny, put(p, "sold_cny"), "实收", "填实收")) : null,
-          h("td", { className: "num" }, h("b", {}, cny(real ? p.sold_cny - p.paid_cny : p.profit)), h("small", {}, real ? "实际" : "估计")),
+        return h("tr", { className: "item" }, h("td", {}, h("input", { type: "checkbox", ariaLabel: "选中 " + p.name, checked: picked.has(p.id), onchange: (e) => { e.target.checked ? picked.add(p.id) : picked.delete(p.id); renderBox(); } })),
+          h("td", {}, pic(p.img)), h("td", { className: "what" }, link({ href: p.url, goods: p.title || p.name }, p.name), h("small", {}, `${p.site_name} · ${p.title}`)),
+          cell("日元价", numCell(p.jpy, put(p, "jpy"), "日元价")), cell("估重 g", numCell(p.weight_g, put(p, "weight_g"), "估重")), cell("卖价 ¥", numCell(p.sell, put(p, "sell"), "卖价")),
+          stage === "want" ? null : cell("实付 ¥", numCell(p.paid_cny, put(p, "paid_cny"), "实付成本", "估 " + p.cost)),
+          stage === "sold" ? cell("实收 ¥", numCell(p.sold_cny, put(p, "sold_cny"), "实收", "填实收")) : null,
+          h("td", { className: "num won" }, h("b", {}, cny(real ? p.sold_cny - p.paid_cny : p.profit)), h("small", {}, real ? "实际" : "估计")),
           h("td", {}, h("button", { className: "quiet", onclick: () => { if (stage === "want" || confirm(`从记录里删除「${p.name}」？删除后不能恢复。`)) act("/api/unpick", { ids: [p.id] }, stage === "want" ? "拿出箱子了" : "删除了", stage === "want" ? () => act("/api/pick", { url: p.url }) : null); } }, stage === "want" ? "拿出" : "删除")));
       })))));
+}
+async function fill() {
+  try {
+    const r = await api("/api/fill", {});
+    await load();
+    toast(`放进了 ${r.urls.length} 件，卖价按稳妥的填。下单前逐件看图`, () => act("/api/unpick", { urls: r.urls }));
+  } catch (e) { toast(e.message); }
 }
 async function copy(rows) {
   const text = rows.map((p) => `${p.name}\t${p.jpy} 日元\t${p.url}`).join("\n");
@@ -221,25 +297,35 @@ async function copy(rows) {
 
 /* ---------- 找货范围 ---------- */
 const often = (n) => (n < 24 ? `${n} 小时` : n < 30 ? "每天" : n < 48 ? "一天半" : "三天");
+const opened = new Set(); // 手机上点开看详情的行
+const fold = (id) => ({ onclick: (e) => { if (!phone.matches || e.target.closest("a")) return; opened.has(id) ? opened.delete(id) : opened.add(id); e.currentTarget.parentNode.classList.toggle("open"); } });
+const line = (id, on) => "line" + (on ? "" : " off") + (opened.has(id) ? " open" : "");
+$("rangeTabs").onclick = (e) => { const b = e.target.closest("button"); if (b) rangePart(b.dataset.part); };
+function rangePart(k) {
+  document.querySelector("[data-page=range]").dataset.show = k;
+  for (const b of $("rangeTabs").children) b.classList.toggle("on", b.dataset.part === k);
+}
+rangePart("peer");
 function renderPeers() {
   const on = data.peers.filter((p) => p.enabled), wait = on.filter((p) => !p.runs && p.auto).length, l = data.peers.filter((p) => p.runs || !p.auto && p.enabled);
   $("peerN").textContent = `看着 ${on.length - wait} 家${wait ? `，还有 ${wait} 家排队等着看` : ""}`;
-  $("peers").replaceChildren(...l.map((p) => h("tr", { className: p.enabled ? "" : "off" },
+  $("peers").replaceChildren(...l.map((p) => h("tr", { className: line("p" + p.id, p.enabled) },
     h("td", {}, h("input", { type: "checkbox", checked: !!p.enabled, ariaLabel: "看 " + (p.name || p.id), onchange: (e) => act("/api/peer", { id: p.id, enabled: e.target.checked }) })),
-    h("td", {}, link({ href: "https://www.goofish.com/personal?userId=" + p.id }, p.name || "还没看过"), p.note ? h("small", {}, p.note) : null),
-    h("td", { className: "num" }, p.runs ? p.live_n : "—"), h("td", { className: "num" }, p.runs ? p.sold_n : "—"), h("td", { className: "num" }, p.runs > 1 ? h("b", {}, p.fresh) : "—"),
-    h("td", { className: "sold" }, ...p.top.map((t) => h("small", {}, h("b", {}, cny(t.cny)), " " + clean(t.title)))), h("td", {}, p.last_run ? ago(p.last_run) : "排队中"),
+    h("td", { className: "what", ...fold("p" + p.id) }, link({ href: "https://www.goofish.com/personal?userId=" + p.id }, p.name || "还没看过"), p.note ? h("small", {}, p.note) : null),
+    cell("在售", p.runs ? p.live_n : "—"), cell("已售出", p.runs ? p.sold_n : "—"), cell("新卖出", p.runs > 1 ? h("b", {}, p.fresh) : "—"),
+    h("td", { className: "sold" }, ...p.top.map((t) => h("small", {}, h("b", {}, cny(t.cny)), " " + clean(t.title)))), cell("上次看", p.last_run ? ago(p.last_run) : "排队中"),
     h("td", {}, h("button", { className: "quiet", onclick: () => act("/api/peer/delete", { id: p.id }, "不再看这家", () => act("/api/peer", { id: p.id, enabled: true })) }, "不看了")))));
 }
 $("peerForm").onsubmit = async (e) => { e.preventDefault(); if (await act("/api/peer", Object.fromEntries(new FormData(e.target)), "加好了，下一轮就去看")) e.target.reset(); };
+const wide = (t, n) => { const d = h("td", { className: "wide" }, n); d.dataset.t = t; return d; };
 function renderRange() {
   renderPeers();
   const q = query(), l = data.seeds.filter((s) => !q || (s.label + s.keywords + s.alias).toLowerCase().includes(q));
   const box = (s, k, label) => h("input", { value: s[k], ariaLabel: label, onchange: (e) => act("/api/seed", { id: s.id, [k]: e.target.value }, "已保存", () => act("/api/seed", { id: s.id, [k]: s[k] })) });
   $("rangeN").textContent = `开着 ${data.seeds.filter((s) => s.enabled).length} 个`;
-  $("seeds").replaceChildren(...l.map((s) => h("tr", { className: s.enabled ? "" : "off" },
+  $("seeds").replaceChildren(...l.map((s) => h("tr", { className: line("s" + s.id, s.enabled) },
     h("td", {}, h("input", { type: "checkbox", checked: !!s.enabled, ariaLabel: "搜索 " + s.label, onchange: (e) => act("/api/seed", { id: s.id, enabled: e.target.checked }) })),
-    h("td", {}, s.label, s.kind ? h("small", {}, s.note) : s.heat >= 3 ? h("small", {}, "同行卖得多") : null), h("td", {}, box(s, "keywords", "日文搜索词")), h("td", {}, box(s, "alias", "必须有的名字")), h("td", { className: "num" }, s.found || "—"), h("td", {}, s.enabled ? often(s.hours) : "停了"), h("td", {}, s.last_run ? ago(s.last_run) : "还没搜"),
+    h("td", { className: "what", ...fold("s" + s.id) }, s.label, s.kind ? h("small", {}, s.note) : s.heat >= 3 ? h("small", {}, "同行卖得多") : null), wide("日文搜索词", box(s, "keywords", "日文搜索词")), wide("必须有的名字", box(s, "alias", "必须有的名字")), cell("有利润的", s.found || "—"), cell("多久搜", s.enabled ? often(s.hours) : "停了"), cell("上次搜", s.last_run ? ago(s.last_run) : "还没搜"),
     h("td", {}, h("button", { className: "quiet", onclick: () => act("/api/seed/delete", { id: s.id }, "删除了", () => act("/api/seed", { label: s.label, keywords: s.keywords, alias: s.alias })) }, "删除")))));
 }
 $("seedForm").onsubmit = async (e) => { e.preventDefault(); if (await act("/api/seed", Object.fromEntries(new FormData(e.target)), "加好了，下一轮先搜它")) e.target.reset(); };
@@ -256,7 +342,7 @@ function renderSet() {
   $("site").replaceChildren(data.url ? link({ href: data.url }, data.url.replace("https://", "")) : "现在只能在这台电脑上打开，不用密码。想在手机上看，照项目说明里的「公网访问」配置一次。");
   $("pwForm").hidden = $("pwHint").hidden = !data.url;
   $("logout").hidden = !data.public; $("quit").hidden = data.public;
-  if (!dirty.has("feeForm")) $("fees").replaceChildren(...data.fees.map((f) => h("label", {}, h("span", {}, f.label), h("input", { name: f.key, type: "number", step: "any", min: 0, value: f.value, required: true }), h("small", { className: "hint" }, f.note))));
+  if (!dirty.has("feeForm")) $("fees").replaceChildren(...data.fees.map((f) => h("label", {}, h("span", {}, f.label), f.options ? h("select", { name: f.key }, ...f.options.map((t, i) => h("option", { value: i, selected: i === f.value }, t))) : h("input", { name: f.key, type: "number", step: "any", min: 0, value: f.value, required: true }), h("small", { className: "hint" }, f.note))));
 }
 for (const id of ["feeForm", "ruleForm"]) $(id).oninput = (e) => { if (e.target.name) dirty.add(id); };
 $("feeForm").onsubmit = (e) => { e.preventDefault(); dirty.delete("feeForm"); act("/api/fees", Object.fromEntries(new FormData(e.target)), "费用保存了，利润已重算"); };
@@ -306,13 +392,15 @@ function render() {
   ({ find: renderFind, box: renderBox, range: renderRange, set: renderSet })[view]();
 }
 function go(v) {
-  view = VIEWS.includes(v) ? v : "find";
+  const same = view === v && go.at === v;
+  view = VIEWS.includes(v) ? v : "find"; document.body.dataset.view = view;
   if (location.hash.slice(1) !== view) history.replaceState(null, "", "#" + view);
   for (const b of $("nav").querySelectorAll("button")) { b.classList.toggle("on", b.dataset.view === view); b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false"); }
   for (const p of document.querySelectorAll("[data-page]")) p.hidden = p.dataset.page !== view;
   document.activeElement?.blur?.();
   render(); slide();
   if (go.at && go.at !== view) play(document.querySelector(`[data-page=${view}]`), [{ opacity: 0, transform: "translateY(8px)" }, {}], 260);
+  if (phone.matches && go.at) scrollTo({ top: 0, behavior: same && !calm.matches ? "smooth" : "auto" });
   go.at = view;
 }
 function slide() { // 导航底色滑到当前这一项
@@ -322,6 +410,7 @@ function slide() { // 导航底色滑到当前这一项
 addEventListener("resize", slide);
 document.fonts?.ready.then(slide);
 $("nav").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.view); };
+$("asList").onclick = () => { asList(!document.querySelector(".split").classList.contains("list")); renderFind(); };
 $("check").onclick = () => act("/api/check", {});
 $("sort").onchange = () => { cur = null; use = {}; renderFind.at = 0; localStorage.order = $("sort").value; renderFind(); };
 $("q").oninput = render;

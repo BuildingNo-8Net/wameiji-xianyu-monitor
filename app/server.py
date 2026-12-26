@@ -28,13 +28,13 @@ import peers
 PORT = int(os.environ.get("KURO_PORT") or 8790)
 PUBLIC_PORT = PORT + 1
 WEB = core.HERE / "web"
-SEEDS_PER_RUN, XY_PER_RUN, PEERS_PER_RUN, XY_SEEDS = 24, 20, 2, 8  # 每轮在挖煤姬、闲鱼搜几次，看几个同行主页，低频读取；闲鱼的次数里最多几次用来搜艺人
+SEEDS_PER_RUN, XY_PER_RUN, PEERS_PER_RUN, XY_SEEDS = 36, 20, 2, 8  # 每轮在挖煤姬、闲鱼搜几次，看几个同行主页，低频读取；闲鱼的次数里最多几次用来搜艺人
 SESSION_DAYS = 30
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SITE_NAME = {"meruki": "挖煤姬", "xianyu": "闲鱼"}
 NEED = {"login": "需要重新登录", "captcha": "出现了安全验证"}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".webp": "image/webp", ".png": "image/png"}
+         ".webp": "image/webp", ".png": "image/png", ".webmanifest": "application/manifest+json"}
 OPEN_FILES = {"/style.css", "/kuro.webp", "/kuro-chibi.webp", "/icon.png"}  # 登录页要用，不含任何数据
 
 store = core.Store()
@@ -373,7 +373,7 @@ def snapshot(public):
     return {"app": web_version(), "state": state, "public": public, "url": store.get("public_url"), "sites": store.get("sites", {}), "rules": finder.rules(), "startup": STARTUP.exists(), "setup": {"ready": ready(), "ego": bool(ego())},
             "feed": finder.feed(), "waiting": finder.waiting(), "seeds": finder.plan(), "peers": rivals.rows(),
             "picks": picks, "box": core.box_total([p for p in picks if p["state"] == "want"], f),
-            "fees": [{"key": k, "label": v[1], "note": v[2], "value": f[k]} for k, v in core.DEFAULT_FEES.items()]}
+            "fees": [{"key": k, "label": v[1], "note": v[2], "value": f[k], **({"options": core.ROUTES} if k == "route" else {})} for k, v in core.DEFAULT_FEES.items()]}
 
 
 def act(path, d):
@@ -390,6 +390,13 @@ def act(path, d):
         if not x:
             raise ValueError("商品已经不在列表里，刷新后再试")
         store.pick({**x, "sell": next((k["cny"] for k in x["xy"] if k["id"] == d.get("xy")), x["sell"])})
+    elif path == "/api/fill":
+        got = finder.fill([p for p in store.picks() if p["state"] == "want"])
+        if not got:
+            raise ValueError("没有合适的能再放了：要么已经到交税线、2 kg 或 10 件，要么剩下的不够稳妥")
+        for x in got:
+            store.pick({**x, "site": x["jp"][0]["site"], "img": x["jp"][0]["img"], "sell": x["safe_sell"]})  # 卖价按稳妥的填
+        return {"urls": [x["url"] for x in got]}
     elif path == "/api/hide":
         finder.hide(d["keys"], d.get("on", True))
     elif path == "/api/obi":
@@ -409,7 +416,7 @@ def act(path, d):
     elif path == "/api/startup":
         set_startup(bool(d["on"]))
     elif path == "/api/unpick":
-        store.unpick(d.get("ids", []), d.get("url"))
+        store.unpick(d.get("ids", []), d.get("url"), d.get("urls", []))
     elif path == "/api/picks":
         store.update_picks(d["ids"], d)
     elif path == "/api/fees":
@@ -467,8 +474,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.file("index.html" if ok else "login.html")
         if not ok:
             return self.send(401, {"error": "请先登录"})
-        if u.path == "/app.js":
-            return self.file("app.js")
+        if u.path in ("/app.js", "/app.webmanifest"):
+            return self.file(u.path[1:])
         if u.path == "/api/profiles" and not self.public:  # 账号名只在本机显示
             try:
                 return self.send(200, {"profiles": profiles(), "now": store.get("profile")})
