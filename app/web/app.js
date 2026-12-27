@@ -8,6 +8,7 @@ const pic = (src, cls) => (src ? h("img", { src, alt: "", loading: "lazy", class
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent), MOBILE = IOS || /Android/i.test(navigator.userAgent);
 /* 手机上：闲鱼换成 App 认得的网址，装了闲鱼会直接跳过去；挖煤姬没有公开的商品跳转网址，先弹出几种打开方式 */
 const link = ({ goods, ...props }, ...kids) => {
+  if (!props.href) return h("span", props, ...kids); // 群里听来的价没有网址
   if (!MOBILE) return h("a", { target: "_blank", rel: "noopener noreferrer", ...props }, ...kids);
   const u = props.href, id = u.match(/goofish\.com\/item\?id=(\d+)/)?.[1], who = u.match(/goofish\.com\/personal\?userId=(\d+)/)?.[1];
   if (id) return h("a", { ...props, href: "https://h5.m.goofish.com/item?id=" + id }, ...kids);
@@ -181,13 +182,13 @@ function renderDetail(x) {
         h("div", { className: "big" }, h("span", {}, "毛利"), h("b", { className: p.profit < 0 ? "minus" : "" }, cny(Math.round(p.profit)))),
         h("div", { className: "big rate" }, h("span", {}, "利润率"), h("b", { className: p.profit < 0 ? "minus" : "" }, pct(p.margin))),
         h("button", { className: "m quiet more", ariaExpanded: box.classList.contains("cost"), onclick: (e) => e.target.setAttribute("aria-expanded", box.classList.toggle("cost")) }, "成本明细"),
-        h("dl", {}, ...[["挖煤姬买价", cny(p.jp.cny)], ["运费、手续费和税", cny(Math.round(p.jp.landed - p.jp.cny))], ["到手成本", cny(Math.round(p.jp.landed)), 1], [refSold ? "同行卖出价" : "闲鱼挂价", cny(p.xy.cny)], ["折价扣费后到手", cny(Math.round(p.xy.net)), 1], ["风险预留", cny(Math.round(p.jp.landed * x.risk))]].map(([k, v, b]) => h("div", { className: b ? "sum1" : "" }, h("dt", {}, k), h("dd", {}, v)))),
+        h("dl", {}, ...[["挖煤姬买价", cny(p.jp.cny)], ["运费、手续费和税", cny(Math.round(p.jp.landed - p.jp.cny))], ["到手成本", cny(Math.round(p.jp.landed)), 1], [p.xy.id.startsWith("qq-") ? "群里行情价" : refSold ? "同行卖出价" : "闲鱼挂价", cny(p.xy.cny)], ["折价扣费后到手", cny(Math.round(p.xy.net)), 1], ["风险预留", cny(Math.round(p.jp.landed * x.risk))]].map(([k, v, b]) => h("div", { className: b ? "sum1" : "" }, h("dt", {}, k), h("dd", {}, v)))),
         proof(x),
         xyGood.length > 2 ? h("p", { className: "mid" }, `按闲鱼中位价 ${cny(x.mid)} 卖`, h("b", {}, `赚 ${cny(Math.round(p.mid))}`)) : h("p", { className: "mid warn" }, `闲鱼只有 ${xyGood.length} 件可参考，价格别太当真`)), seg,
       h("div", { className: "side cnside" }, h("h3", {}, "闲鱼", h("small", {}, `${x.xy_n} 件在售 · ${ago(x.xy_at)}查`)),
-        ...hero(p.xy, p.xy.url, refSold ? "已卖出" : p.xy.id === x.xy_id ? "最便宜" : "你选的", cny(p.xy.cny), p.xy.want ? ` ${p.xy.want} 人想要` : ""), h("p", { className: "obi" }, "侧封", h("small", {}, OBI[p.xy.obi]?.replace("侧封", "") || "没写")),
+        ...hero(p.xy, p.xy.url, p.xy.id.startsWith("qq-") ? "群里行情" : refSold ? "已卖出" : p.xy.id === x.xy_id ? "最便宜" : "你选的", cny(p.xy.cny), p.xy.want ? ` ${p.xy.want} 人想要` : ""), h("p", { className: "obi" }, "侧封", h("small", {}, OBI[p.xy.obi]?.replace("侧封", "") || "没写")),
         strip(x.xy.map((i) => ({ v: i.cny, on: i === p.xy, odd: i.odd })), cny),
-        h("ul", { className: "links" }, ...x.xy.map((i) => row(i, { on: i === p.xy, odd: i.odd, url: i.url, id: i.id, use: { xy: i.id }, price: cny(i.cny), sub: [i.sold && (i.sold > 1 ? "同行刚卖出" : "同行已卖出"), i.odd && (i.odd === "代购" ? "代购帖，不参考" : "低得不正常，不参考"), OBI[i.obi], i.want && i.want + " 人想要"].filter(Boolean).join(" · ") }))))),
+        h("ul", { className: "links" }, ...x.xy.map((i) => row(i, { on: i === p.xy, odd: i.odd, url: i.url, id: i.id, use: { xy: i.id }, price: cny(i.cny), sub: [i.sold && (i.id.startsWith("qq-") ? "群里行情" : i.sold > 1 ? "同行刚卖出" : "同行已卖出"), i.odd && (i.odd === "代购" ? "代购帖，不参考" : "低得不正常，不参考"), OBI[i.obi], i.want && i.want + " 人想要"].filter(Boolean).join(" · ") }))))),
     h("div", { className: "acts" }, h("button", { className: "skip", onclick: () => hide(x) }, "不要这款", h("kbd", {}, "X")),
       h("button", { className: "primary", onclick: () => take(x) }, `放进箱子 · ${yen(p.jp.jpy)}`, h("kbd", {}, "B"))));
   [...box.querySelectorAll(".links")].forEach((n, i) => { n.scrollTop = scroll[i] || 0; });

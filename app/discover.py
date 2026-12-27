@@ -82,9 +82,9 @@ LETTER = re.compile(r"(?:盤|盘|版|限定|初回|type)[\s\-]*([a-d])(?![a-z]|-
 VARIANT = re.compile(r"live盘|deluxe|强盘", re.I)  # 同一张专辑的不同限定款
 NUM = re.compile(r"(?<![a-z])(?!(?:ps|cd|dvd|lp|bd|vol|no|disc|lv|type|season|blu-ray|ed|op|ver|part|disk|碟|图|盒|侧|箱|卷|第|全|约|共|出|剩|发)\s?\d)(?:[a-z]+|[ぁ-んァ-ヶー一-鿿])\s?([2-9])(?=\s|$|[\[(（【《》」』/])", re.I)  # THE BOOK 2、THE BOOK 3 是两张
 VOL = re.compile(r"(?:vol\.?|第|disc)\s*(\d+)", re.I)
-BIG = re.compile(r"[a-z]{2,}\s(?<!\bcd\s)(?<!\bdvd\s)(?<!\blp\s)(?<!\bvol\s)(?<!\bno\s)([1-9]\d)(?=\s|$|[\[(（【《》」』/])", re.I)  # HARDCORE SYNDROME 19、20 是两张
+BIG = re.compile(r"[a-z]{2,}\s(?<!\bcd\s)(?<!\bdvd\s)(?<!\blp\s)(?<!\bvol\s)(?<!\bno\s)([1-9]\d|0[1-9])(?=\s|$|[\[(（【《》」』/])", re.I)  # HARDCORE SYNDROME 19、20 是两张
 ROMAN = {"II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10, "XI": 11, "XII": 12}
-ROMAN_AT = re.compile(r"(?<=[A-Za-z])\s(II|III|IV|VI|VII|VIII|IX|XI|XII|[VX](?!\s+[A-Za-z]))(?![A-Za-z0-9])")  # AD:PIANO VI、AD:PIANO X 是两张
+ROMAN_AT = re.compile(r"(?<=[A-Za-z])\s(II|III|IV|VI|VII|VIII|IX|XI|XII|[VX](?!\s+(?!(?:CD|LP|DVD|OST)\b)[A-Za-z]))(?![A-Za-z0-9])")  # AD:PIANO VI、AD:PIANO X 是两张
 RESELL = re.compile(r"代购|代購|代拍|日淘|煤炉|预定|预订|预售|海淘|[【\[(（]\s*[预予][约約]")
 SOLD_BAD = re.compile(r"补差|补款|补拍|定金|尾款|运费|出票")  # 已售出里这些不是真实卖价
 LISTED = re.compile(r"[●■◆]|收录|收錄|曲目")  # 后面是曲名清单，不是商品名
@@ -99,7 +99,7 @@ SUFFIX = re.compile(r"([a-z]{3,})-([a-z])(?![a-z])")  # DIVA-F、DIVA-X 是两�
 UNOPENED = re.compile(r"未拆|未开封|全新")
 OPENED = re.compile(r"仅拆|已拆|拆封过|[几近]乎?全新|\d成新|中古|二手")
 TAKE = re.compile(r"arrange|アレンジ|remix|リミックス|piano|ピアノ|vocal|カラオケ|karaoke|instrumental", re.I)
-RULES_V = 9         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
+RULES_V = 11         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
 
 
 @functools.lru_cache(60000)
@@ -203,7 +203,10 @@ def serial(t):
     """标题里的第几张：两位数的、罗马数字的，以及所有能当编号看的数字（拿来核对，不拿来认）。"""
     t = unicodedata.normalize("NFKC", t)
     loose = {str(ROMAN[x]) for x in re.findall(r"(?:XI{0,2}|IX|VI{0,3}|IV|I{2,3})(?![A-Za-z0-9])", t)}
-    return {"big": set(BIG.findall(t)), "rom": {str(ROMAN[x]) for x in ROMAN_AT.findall(t)}, "all": loose | set(re.findall(r"(?<!\d)[1-9]\d?(?!\d)", t))}
+    who = {}  # 编号前面那个英文词：AD:HOUSE 4 和 AD:HOUSE Winter 4、PIANO II 和 PIANO VIVACE 2 是两张
+    for w, n in re.findall(r"([A-Za-z]{3,})\s?(II|III|IV|VI|VII|VIII|IX|XI|XII|V|X|0?[1-9]\d?)(?![A-Za-z0-9.])", t):
+        who.setdefault(str(ROMAN.get(n) or int(n)), set()).add(w.lower())
+    return {"big": {str(int(n)) for n in BIG.findall(t)}, "rom": {str(ROMAN[x]) for x in ROMAN_AT.findall(t)}, "all": loose | {str(int(n)) for n in re.findall(r"(?<!\d)0?[1-9]\d?(?!\d)", t)}, "who": who, "txt": t.lower()}
 
 
 def edition(t):
@@ -231,6 +234,10 @@ def same_edition(a, b):
         return False
     if a["num"] | a["rom"] != b["num"] | b["rom"] and (a["num"] != b["num"] or a["rom"] - b["all"] or b["rom"] - a["all"]):
         return False
+    if any(n in b["who"] and not w & b["who"][n] for n, w in a["who"].items() if n in a["num"] | a["rom"] | a["big"]):
+        return False
+    if any(n not in a["all"] and any(re.search(rf"(?<![a-z]){x}(?![a-z])", a["txt"]) for x in w) for n, w in b["who"].items() if n in b["big"]):
+        return False  # AD:HOUSE 10 不是 AD:HOUSE Winter
     if a["big"] - b["all"]:  # 只查日本这边的：闲鱼标题里的两位数常常是价钱或成色
         return False
     if any(b["sfx"].get(k, v) != v for k, v in a["sfx"].items()):
@@ -559,6 +566,14 @@ class Finder:
         if key:
             self.price(key)
 
+    def add_quotes(self, rows):
+        """群里听来的价：[(名字, 元, 说明)]。当“卖掉过”的依据用，不当在售价；90 天后过期。"""
+        at = core.now()
+        with self.s.db() as c:
+            for name, cny, note in rows:
+                c.execute("INSERT INTO xycard(id,title,cny,want,img,seen,sold,sold_at) VALUES(?,?,?,0,'',?,1,?) ON CONFLICT(id) DO UPDATE SET cny=excluded.cny,seen=excluded.seen,title=excluded.title",
+                          ("qq-" + flat(name), f"{name} CD（{note}）" if not re.search("cd|限定版|画集", name, re.I) else f"{name}（{note}）", float(cny), at, at))
+
     def pool(self):
         since = (datetime.now(timezone.utc) - timedelta(days=POOL_DAYS)).isoformat()
         with self.s.db() as c:
@@ -736,7 +751,7 @@ class Finder:
 
 
 def found(r):
-    return {"id": r["id"], "cny": r["cny"], "title": r["title"][:120], "want": r["want"], "img": r["img"] or "", "url": f"https://www.goofish.com/item?id={r['id']}",
+    return {"id": r["id"], "cny": r["cny"], "title": r["title"][:120], "want": r["want"], "img": r["img"] or "", "url": "" if str(r["id"]).startswith("qq-") else f"https://www.goofish.com/item?id={r['id']}",
             "resell": bool(RESELL.search(r["title"])), "sold": r.get("sold", 0)}
 
 

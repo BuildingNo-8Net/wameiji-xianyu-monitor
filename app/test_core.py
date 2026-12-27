@@ -381,7 +381,8 @@ class PeerTest(Base):
         jp = "【中古】同人音楽CDソフト AD：PIANO %s / DIVERSE SYSTEM"
         hs = "HARDCORE SYNDROME %s / HARDCORE TANO*C 同人音楽CD"
         for a, b, same in ((jp % "VI", "Diverse System AD:PIANO VI 同人CD", True), (jp % "X", "Diverse System AD:PIANO 10 同人CD", True), (jp % "VI", "Diverse System AD:PIANO X 同人CD", False),
-                           (jp % "VI", "Diverse System AD:PIANO 同人CD", False), (hs % "20", "HARDCORE TANO*C HARDCORE SYNDROME 20 同人CD 全新", True), (hs % "20", "HARDCORE TANO*C HARDCORE SYNDROME 19 同人CD", False)):
+                           (jp % "VI", "Diverse System AD:PIANO 同人CD", False), (jp % "II", "Diverse System AD:PIANO VIVACE 2 同人CD", False), ("AD：HOUSE 4 / DIVERSE SYSTEM CD", "AD:HOUSE Winter 4 同人CD", False), ("AD：HOUSE Winter 4 / DIVERSE SYSTEM CD", "AD:HOUSE Winter 4 同人CD", True),
+                           ("AD：HOUSE Winter / DIVERSE SYSTEM CD", "AD:HOUSE 10 同人CD", False), ("AD：PIANO ff/pp / DIVERSE SYSTEM CD", "AD:PIANO X CD", False), ("encore POP 06 / MEGAREX CD", "encore POP 01 MEGAREX CD", False), ("encore POP 06 / MEGAREX CD", "encore POP 06 MEGAREX CD", True), (hs % "20", "HARDCORE TANO*C HARDCORE SYNDROME 20 同人CD 全新", True), (hs % "20", "HARDCORE TANO*C HARDCORE SYNDROME 19 同人CD", False)):
             self.assertEqual(D.same_edition(D.edition(a), D.edition(b)), same, (a, b))
         self.assertIn("20", D.xy_query(hs % "20", "", D.identify(hs % "20")))
         self.assertNotEqual(D.identify(jp % "VI")["key"], D.identify(jp % "X")["key"])
@@ -399,6 +400,13 @@ class PeerTest(Base):
         for t in ("Fate/stay night 8〈初回限定版〉", "Fate/stay night 1(初回限定版)", "Fate/stay night 初回限定版"):  # 动画分卷，或看不出是不是游戏
             self.assertFalse((D.identify(t, "Fate/stay night") or {}).get("box"), t)
         self.assertTrue(D.identify("【中古】Windows98 Fate/stay night[初回限定版]", "Fate/stay night")["box"])
+
+    def test_group_quote_is_sale_evidence_without_link(self):
+        self.f.add_quotes([("Aimer daydream 初回限定盘A CD+BD 日版", 280, "群里行情")])
+        self.f.add_items(self.seed, [item("a", 1200)])
+        self.f.price(self.key())
+        x = self.f.feed(True)[0]
+        self.assertEqual((x["sell"], x["xy_n"], x["sold_n"], x["xy"][0]["url"]), (280, 0, 1, ""))
 
     def test_signed_copy_is_not_the_price(self):
         for t, bad in (("nulut专辑  ACT7  带侧带签无明显瑕疵", 1), ("匹诺曹P专辑 META 带to签", 1), ("40mp专辑 带侧带大爷签", 1), ("Corridor 气球p A6双签", 1), ("nulut专辑 ACT7 带侧无明显瑕疵", 0), ("LiSA 初回 带侧标 有价格标签", 0)):
