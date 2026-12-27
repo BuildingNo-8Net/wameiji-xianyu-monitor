@@ -69,6 +69,8 @@ async function peer(page, id, deep = 0) {
   const down = async (n) => { // 一屏一次：页面里单次运行最多 15 秒
     for (let i = 0, had = 0, still = 0; i < n && still < 3; i++) {
       const now = await page.evaluate(async () => {
+        scrollBy(0, -400); // 停在最底下时，不往回动一点它不会再加载
+        await new Promise((r) => setTimeout(r, 150));
         scrollTo(0, document.body.scrollHeight);
         await new Promise((r) => setTimeout(r, 900 + Math.random() * 700));
         return document.querySelectorAll("a[href*='item?id=']").length;

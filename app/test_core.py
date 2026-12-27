@@ -400,6 +400,10 @@ class PeerTest(Base):
             self.assertFalse((D.identify(t, "Fate/stay night") or {}).get("box"), t)
         self.assertTrue(D.identify("【中古】Windows98 Fate/stay night[初回限定版]", "Fate/stay night")["box"])
 
+    def test_signed_copy_is_not_the_price(self):
+        for t, bad in (("nulut专辑  ACT7  带侧带签无明显瑕疵", 1), ("匹诺曹P专辑 META 带to签", 1), ("40mp专辑 带侧带大爷签", 1), ("Corridor 气球p A6双签", 1), ("nulut专辑 ACT7 带侧无明显瑕疵", 0), ("LiSA 初回 带侧标 有价格标签", 0)):
+            self.assertEqual(bool(D.XY_EXTRA.search(t)), bool(bad), t)
+
     def test_wanted_item_is_never_given_up(self):
         self.f.save_seed({"label": "Lily Revolution", "keywords": "Lily Revolution CD", "want": "有人在收"})
         s = next(x for x in self.f.plan() if x["label"] == "Lily Revolution")
