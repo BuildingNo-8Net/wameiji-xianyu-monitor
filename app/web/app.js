@@ -110,7 +110,7 @@ const play = (n, frames, ms = 260, delay = 0) => { if (n && !calm.matches) n.ani
 let use = {}; // 你点过的价格：{ jp: 链接, xy: 编号 }，默认两边最便宜的
 function rows() {
   const q = query(), k = $("sort").value, by = k === "new" ? (a, b) => b.first_seen.localeCompare(a.first_seen) : (a, b) => b[k] - a[k];
-  return data.feed.filter((x) => !q || (x.label + x.jp.map((i) => i.title).join() + x.xy.map((i) => i.title).join()).toLowerCase().includes(q)).sort(by);
+  return data.feed.filter((x) => !q || (x.label + x.jp.map((i) => i.title).join() + x.xy.map((i) => i.title).join()).toLowerCase().includes(q)).sort((a, b) => (!!b.solid - !!a.solid) || by(a, b));
 }
 const phone = matchMedia("(max-width: 820px)");
 let part = "jp"; // 手机上一次只列一边的在售
@@ -130,14 +130,21 @@ function renderFind() {
   cur = list[i]?.key ?? null; renderFind.at = Math.max(0, i);
   $("findN").textContent = list.length ? `${i + 1} / ${list.length}` : "";
   const box = $("queue"), top = box.scrollTop, left = box.scrollLeft, was = new Map([...box.children].map((n) => [n.dataset.key, n.getBoundingClientRect()]));
-  box.replaceChildren(...list.map((x) => {
+  const card = (x) => {
     const b = h("button", { className: "q" + (x.key === cur ? " on" : ""), title: x.title, onclick: () => choose(x.key) }, pic(x.jp[0].img),
-      h("span", {}, h("span", { className: "t", lang: "ja" }, clean(x.title)), h("small", {}, `${yen(x.jpy)} → ${cny(x.sell)}${x.boxed ? " · 已放 " + x.boxed + " 件" : x.sold_n ? ` · 同行卖过 ${x.sold_n}` : fresh(x) ? " · 新" : ""}`)),
+      h("span", {}, h("span", { className: "t", lang: "ja" }, clean(x.title)), h("small", {}, `${yen(x.jpy)} → ${cny(x.sell)}${x.boxed ? " · 已放 " + x.boxed + " 件" : x.sold_n ? ` · 同行卖过 ${x.sold_n}` : x.solid ? ` · 在售 ${x.xy_n}` : fresh(x) ? " · 新" : ""}`)),
       h("strong", {}, "+" + cny(x.profit), h("small", {}, pct(x.margin))));
     b.dataset.key = x.key;
     b.setAttribute("role", "option"); b.setAttribute("aria-selected", x.key === cur);
     return b;
-  }));
+  };
+  const solidN = list.filter((x) => x.solid).length, tier = (name, n, hint, cls) => h("div", { className: "tier" + cls }, h("b", {}, name), h("small", {}, n + " 件 · " + hint)), kids = [];
+  list.forEach((x, i) => {
+    if (i === 0 && solidN) kids.push(tier("有把握", solidN, "有卖出依据，或闲鱼 3 件以上在售", ""));
+    if (i === solidN && solidN < list.length) kids.push(tier("待核实", list.length - solidN, "只有一两件标价，先看清版本再买", " maybe"));
+    kids.push(card(x));
+  });
+  box.replaceChildren(...kids);
   box.scrollTop = top; box.scrollLeft = left;
   box.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (was.size) for (const n of box.children) {

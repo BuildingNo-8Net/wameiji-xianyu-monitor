@@ -75,6 +75,7 @@ main { padding: 18px 24px 20px; min-width: 0; }
 .q .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 .q small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 400; font-variant-numeric: tabular-nums; } .q strong { color: var(--red); font-size: 15.5px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .q:hover { background: #ebeaec; } .q.on { background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 2px 10px rgba(25, 24, 27, .06); } .q:active:not(:disabled) { transform: scale(.985); } .q.on .t { font-weight: 600; }
+.tier { padding: 11px 8px 3px; font-size: 12.5px; color: var(--muted); line-height: 1.3; } .tier b { color: var(--ink); font-size: 13px; font-weight: 600; margin-right: 6px; } .tier.maybe { border-top: 1px dashed var(--edge); margin-top: 6px; padding-top: 12px; }
 .detail { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; overflow: clip; }
 .compare { display: grid; grid-template-columns: minmax(0, 1fr) 224px minmax(0, 1fr); min-height: calc(100vh - 168px); }
 .side { padding: 16px 20px 8px; display: flex; flex-direction: column; min-width: 0; border-top: 3px solid var(--c); }
@@ -175,7 +176,7 @@ label > span { display: block; font-size: 13px; margin-bottom: 4px; } label inpu
 
   /* 发现 */
   .queue-head { margin-bottom: 4px; } .queue-head h2 { flex: 1; } .queue-head select { font-size: 14px; max-width: 9.5em; } .queue-head .quiet { padding: 6px; font-size: 14px; color: var(--ink); }
-  .split:not(.list) #queue { scrollbar-width: none; scroll-snap-type: x proximity; margin: 0 -12px; padding: 2px 12px 6px; gap: 4px; }
+  .split:not(.list) #queue { scrollbar-width: none; scroll-snap-type: x proximity; margin: 0 -12px; padding: 2px 12px 6px; gap: 4px; } .split:not(.list) .tier { display: none; }
   .split:not(.list) .q { width: 66px; padding: 4px 4px 3px; grid-template-columns: 1fr; gap: 3px; margin: 0; border-radius: 13px; justify-items: center; scroll-snap-align: center; } .split:not(.list) .q > span:not(.noimg), .split:not(.list) .q small { display: none; }
   .split:not(.list) .q img, .split:not(.list) .q .noimg { width: 58px; height: 52px; } .split:not(.list) .q strong { font-size: 12.5px; line-height: 1.3; } .split:not(.list) .q.on { background: var(--paper); box-shadow: inset 0 0 0 2px var(--ink); }
   .list #queue { display: block; overflow: visible; } .list .detail { display: none; } .list .q { width: 100%; grid-template-columns: 56px minmax(0, 1fr) auto; padding: 9px 8px; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; } .list .q img, .list .q .noimg { width: 56px; height: 56px; }

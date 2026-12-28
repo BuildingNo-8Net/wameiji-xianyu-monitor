@@ -401,6 +401,34 @@ class PeerTest(Base):
             self.assertFalse((D.identify(t, "Fate/stay night") or {}).get("box"), t)
         self.assertTrue(D.identify("【中古】Windows98 Fate/stay night[初回限定版]", "Fate/stay night")["box"])
 
+    def test_feed_marks_sure_and_maybe(self):
+        A = "Aimer daydream 初回限定盘A CD+BD"
+        self.f.add_items(self.seed, [item("a", 1200)])
+        self.f.add_xy([xy(1, 300, A + " 全新")])
+        self.f.price(self.key())
+        self.assertFalse(self.f.feed(True)[0]["solid"])
+        self.f.add_xy([xy(2, 310, A + " 中古"), xy(3, 320, A + " 仅拆")])
+        self.f.price(self.key())
+        self.assertTrue(self.f.feed(True)[0]["solid"])
+
+    def test_sold_evidence_makes_it_sure(self):
+        A = "Aimer daydream 初回限定盘A CD+BD"
+        self.f.add_items(self.seed, [item("a", 1200)])
+        self.f.add_quotes([(A, 280, "群里行情")])
+        self.f.add_xy([xy(1, 300, A + " 全新")])
+        self.f.price(self.key())
+        x = self.f.feed(True)[0]
+        self.assertTrue(x["solid"] and x["sold_n"] >= 1)
+
+    def test_pricecheck_queues_sold_evidence_first(self):
+        self.f.add_items(self.seed, [item("u1", 800, AIMER), item("u2", 800, AIMER.replace("daydream", "Walpurgis"))])
+        with self.s.db() as c:
+            ks = [r[0] for r in c.execute("SELECT key FROM product ORDER BY key")]
+            row = lambda sold: D.json.dumps([{"id": str(sold), "cny": 300, "title": AIMER, "want": 0, "img": "", "url": "u", "resell": False, "sold": sold}])
+            c.execute("UPDATE product SET xy_json=? WHERE key=?", (row(0), ks[0]))
+            c.execute("UPDATE product SET xy_json=? WHERE key=?", (row(1), ks[1]))
+        self.assertEqual(self.f.next_products(10)[0]["key"], ks[1])
+
     def test_group_quote_is_sale_evidence_without_link(self):
         self.f.add_quotes([("Aimer daydream 初回限定盘A CD+BD 日版", 280, "群里行情")])
         self.f.add_items(self.seed, [item("a", 1200)])

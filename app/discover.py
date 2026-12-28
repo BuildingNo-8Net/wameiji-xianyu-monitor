@@ -490,7 +490,8 @@ class Finder:
             p["guess"] = gain(reference(seen)["cny"]) if seen else 0
             mid = usual.get((p["seed_id"], "|限" in p["key"]))
             p["hope"] = gain(mid) if mid else 0
-        rows.sort(key=lambda p: (-max(0, p["guess"]), p["xy_at"] is not None, -p["hope"], -(2 * ("|限" in p["key"]) + min(p["n"], 3)), p["added"]))
+            p["sold"] = any(k.get("sold") for k in seen)  # 已经瞄到有人卖掉过：比价名额先给它
+        rows.sort(key=lambda p: (not p["sold"], -max(0, p["guess"]), p["xy_at"] is not None, -p["hope"], -(2 * ("|限" in p["key"]) + min(p["n"], 3)), p["added"]))
         out, per, seen = [], {}, set()
         for p in rows:
             if p["guess"] < 0:  # 闲鱼已有同版，但卖不出利润，不值得专门去搜
@@ -721,7 +722,7 @@ class Finder:
             safe = min([safe] + ([statistics.median(k["cny"] for k in sold)] if sold else []))
             low = net(safe) - cost * (1 + f["risk"])  # 稳妥的算法：全新价打折，同行实际卖得更低就按低的算
             out.append({"key": g["keys"][0], "keys": g["keys"], "label": x["label"] or "", "seed_id": x["seed_id"], "alerted": g["alerted"], "weight_g": x["weight_g"], "xy_at": x["xy_at"], "risk": f["risk"],
-                        "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "safe_sell": round(safe), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "sold_n": len(sold), "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
+                        "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "safe_sell": round(safe), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "sold_n": len(sold), "solid": bool(sold or one(on) >= 3), "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
                         "mid": mid, "mid_net": round(net(mid), 1), "xy_id": ref["id"], "want": sum(k["want"] for k in xs), "boxed": len(g["items"]) - len(items),
                         "first_seen": max(i["first_seen"] for i in jp), "jp": jp[:15], "jp_n": len(jp), "xy_n": sum(not k.get("sold") for k in xs),
                         "xy": [{**k, "img": imgs.get(k["id"]) or k["img"], "net": round(net(k["cny"]), 1), "odd": odd(k, xs), "obi": obi_xy(k["title"])} for k in xs[:25]]})
