@@ -67,7 +67,7 @@ JP_BAD = re.compile(r"バッジ|ぬいぐるみ|アクリル|アクスタ|タペ
                     r"|点セット|枚セット|本セット|巻セット|セット\b|全巻|まとめ|パンフレット|雑誌|ケースのみ|空ケース|プロモ|見本盤|サンプル|訳あり|傷あり|難あり|レンタル|特典(cd|dvd|のみ|小冊子|ディスク)|(店舗|連動)特典|のみ|(ディスク|cd|盤|本体|ソフト)(は?なし|無し|無$|欠)|特典ドラマ|単品|特典映像|ゲーム限定|リージョン|レプリカ|サイン|直筆|盤特典\s*$|トレーディングカード|キャラカード|【中古】ポストカード|タワーレコード冊子|(?:コースター|フライ[アヤ]ー|pp袋|メガジャケ)(?!付)", re.I)
 FORMAT = re.compile(r"cd|dvd|blu-?\s?ray|盤|\blp\b|レコード|アナログ|vinyl|ソフト|限定版|通常版|サントラ|サウンドトラック|soundtrack|画集|アルバム|ps[2345v]|vita|switch", re.I)
 KIND = {  # 标题里出现就必须两边一致，否则不是同一件
-    "lp": re.compile(r"(?<![a-z])\d?lp(?![a-z])|レコード|アナログ|vinyl|ヴァイナル|黑胶|黒胶|胶盘|彩胶", re.I),
+    "lp": re.compile(r"(?<![a-z])\d?lp(?![a-z])|(?<!\d)(?:7|10|12)\s?(?:寸|\"|″|吋|インチ)|レコード|アナログ|vinyl|ヴァイナル|黑胶|黒胶|胶盘|彩胶", re.I),
     "ost": re.compile(r"サントラ|サウンド・?トラック|soundtrack|(?<![a-z])ost(?![a-z])|原声|原聲", re.I),
     "book": re.compile(r"画集|设定集|設定資料|アートブック|art ?book|写真集|楽譜|乐谱|小説|小说|漫画", re.I),
     "drama": re.compile(r"ドラマ ?cd|广播剧|廣播劇", re.I),
@@ -99,7 +99,7 @@ SUFFIX = re.compile(r"([a-z]{3,})-([a-z])(?![a-z])")  # DIVA-F、DIVA-X 是两�
 UNOPENED = re.compile(r"未拆|未开封|全新")
 OPENED = re.compile(r"仅拆|已拆|拆封过|[几近]乎?全新|\d成新|中古|二手")
 TAKE = re.compile(r"arrange|アレンジ|remix|リミックス|piano|ピアノ|vocal|カラオケ|karaoke|instrumental", re.I)
-RULES_V = 11         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
+RULES_V = 12         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
 
 
 @functools.lru_cache(60000)
@@ -255,7 +255,7 @@ def bone(s):
 @functools.lru_cache(20000)
 def parts(w):
     """一个词 → 去掉标点的样子、汉字骨架（够三个汉字才用）、分量。"""
-    b = bone(w)
+    b = bone(w) if max(map(len, re.findall(r"[ぁ-んァ-ヶー]+", w)), default=0) < 3 else ""  # ココロ図書館 去掉假名只剩“图书馆”，会配到别的图书馆
     return re.sub(r"\W", "", w), b if len(re.findall(r"[一-鿿]", b)) >= 3 else "", min(len(w), 8)
 
 
@@ -751,6 +751,9 @@ class Finder:
         return fresh
 
 
+SINGER = re.compile(r"唄い手盘|歌い手盘|utau盘|ボカロ盘|vocaloid盘|初音ミク盘|アーティスト盘|アニメ盘|动画盘", re.I)
+
+
 def found(r):
     return {"id": r["id"], "cny": r["cny"], "title": r["title"][:120], "want": r["want"], "img": r["img"] or "", "url": "" if str(r["id"]).startswith("qq-") else f"https://www.goofish.com/item?id={r['id']}",
             "resell": bool(RESELL.search(r["title"])), "sold": r.get("sold", 0)}
@@ -762,6 +765,7 @@ def match(title, alias, pool):
         return []
     if d.get("box"):
         return sorted((found(r) for r in match_box(d, alias, pool)), key=lambda x: x["cny"])
+    whole = not alias_list(alias) and len(d["words"]) <= 3  # 不知道艺人、词又少：Radiohead KID A 只对上 Radiohead 不算
     al, out, strong = alias_list(alias), [], [w for w in d["words"] if w not in WEAK]
     size = sum(len(w) * (1 if w.isascii() else 2) for w in d["words"])
     jp_flat, jp_simp = flat(title), simp(title)
@@ -781,6 +785,11 @@ def match(title, alias, pool):
             continue  # 带蓝光或 DVD 的是限定款，不是通常盘
         if (b := BEST.search(s)) and not BESTISH.search(simp(title)) and not any(w in s[:b.start()] for w in strong):
             continue  # 精选集里收了这首
+        if whole and not rev and cover(d["words"], r["flat"], simp(r["title"])) < 1:
+            continue
+        v = [SINGER.findall(x) for x in (jp_simp, simp(r["title"]))]
+        if any(v) and v[0] != v[1]:
+            continue  # 唄い手盤 和 UTAU盘 是两张
         if not rev and (other_title(s, d["words"], al) or cover(strong, r["flat"], s if all(len(w) < 4 for w in strong) else "") < MIN_COVER):
             continue
         if not rev and al and not has_alias(alias, r["title"]) and (size < 12 or cover(d["words"], r["flat"]) < 0.9):

@@ -436,6 +436,16 @@ class PeerTest(Base):
         x = self.f.feed(True)[0]
         self.assertEqual((x["sell"], x["xy_n"], x["sold_n"], x["xy"][0]["url"]), (280, 0, 1, ""))
 
+    def test_wrong_matches_found_in_december_audit(self):
+        def hit(jp, cn, al=""):
+            self.f.add_xy([xy(77, 200, cn)])
+            return bool(D.match(jp, al, [r for r in self.f.pool() if r["id"] == "77"]))
+        self.assertFalse(hit("Radiohead KID A CD アルバム", "Radiohead 电台司令 专辑 Amnesiac 日版CD"))
+        self.assertTrue(hit("Radiohead KID A CD アルバム", "Radiohead Kid A专辑 日版CD"))
+        self.assertFalse(hit("アニメCD ココロ図書館 オリジナル・サウンドトラック", "大图书馆的牧羊人 官方OST+Vocal Collection"))
+        self.assertFalse(hit("ReoNa 月姫 -A piece of blue glass moon- THEME SONG E.P. 通常盤 CD", "ReoNa 月姬 A Piece Of Blue Glass Moon Theme Song EP 12寸 日版", "ReoNa"))
+        self.assertFalse(hit("亜沙 / 吉原ラメント~唄い手盤~ CD", "亜沙 吉原ラメント 吉原哀歌 UTAU盘 CD专辑", "亜沙|亚沙"))
+
     def test_signed_copy_is_not_the_price(self):
         for t, bad in (("nulut专辑  ACT7  带侧带签无明显瑕疵", 1), ("匹诺曹P专辑 META 带to签", 1), ("40mp专辑 带侧带大爷签", 1), ("Corridor 气球p A6双签", 1), ("nulut专辑 ACT7 带侧无明显瑕疵", 0), ("LiSA 初回 带侧标 有价格标签", 0)):
             self.assertEqual(bool(D.XY_EXTRA.search(t)), bool(bad), t)
