@@ -195,7 +195,7 @@ function renderDetail(x) {
       h("div", { className: "side cnside" }, h("h3", {}, "闲鱼", h("small", {}, `${x.xy_n} 件在售 · ${ago(x.xy_at)}查`)),
         ...hero(p.xy, p.xy.url, p.xy.id.startsWith("qq-") ? "群里行情" : refSold ? "已卖出" : p.xy.id === x.xy_id ? "最便宜" : "你选的", cny(p.xy.cny), p.xy.want ? ` ${p.xy.want} 人想要` : ""), h("p", { className: "obi" }, "侧封", h("small", {}, OBI[p.xy.obi]?.replace("侧封", "") || "没写")),
         strip(x.xy.map((i) => ({ v: i.cny, on: i === p.xy, odd: i.odd })), cny),
-        h("ul", { className: "links" }, ...x.xy.map((i) => row(i, { on: i === p.xy, odd: i.odd, url: i.url, id: i.id, use: { xy: i.id }, price: cny(i.cny), sub: [i.sold && (i.id.startsWith("qq-") ? "群里行情" : i.sold > 1 ? "同行刚卖出" : "同行已卖出"), i.odd && (i.odd === "代购" ? "代购帖，不参考" : "低得不正常，不参考"), OBI[i.obi], i.want && i.want + " 人想要"].filter(Boolean).join(" · ") }))))),
+        h("ul", { className: "links" }, ...x.xy.map((i) => row(i, { on: i === p.xy, odd: i.odd, url: i.url, id: i.id, use: { xy: i.id }, price: cny(i.cny), sub: [i.sold && (i.id.startsWith("qq-") ? "群里行情" : i.sold > 1 ? "同行刚卖出" : "同行已卖出"), i.odd && (i.odd === "代购" ? "代购帖，不参考" : i.odd.startsWith("AI") ? i.odd : "低得不正常，不参考"), OBI[i.obi], i.want && i.want + " 人想要"].filter(Boolean).join(" · ") }))))),
     h("div", { className: "acts" }, h("button", { className: "skip", onclick: () => hide(x) }, "不要这款", h("kbd", {}, "X")),
       h("button", { className: "primary", onclick: () => take(x) }, `放进箱子 · ${yen(p.jp.jpy)}`, h("kbd", {}, "B"))));
   [...box.querySelectorAll(".links")].forEach((n, i) => { n.scrollTop = scroll[i] || 0; });
@@ -346,7 +346,7 @@ function renderSet() {
   }));
   if (!dirty.has("ruleForm")) for (const el of $("ruleForm").elements) if (el.name) el.type === "checkbox" ? (el.checked = !!data.rules[el.name]) : (el.value = el.name === "min_margin" ? Math.round(data.rules.min_margin * 100) : data.rules[el.name]);
   $("autoHint").textContent = data.state.next ? `下一轮 ${clock(data.state.next)}。` : data.rules.on ? "处理完登录或验证，点「现在找一轮」就会恢复自动。" : "自动找货关着。";
-  $("startup").checked = data.startup;
+  $("startup").checked = data.startup; $("aiRow").hidden = !data.ai.can; $("ai").checked = data.ai.on;
   $("site").replaceChildren(data.url ? link({ href: data.url }, data.url.replace("https://", "")) : "现在只能在这台电脑上打开，不用密码。想在手机上看，照项目说明里的「公网访问」配置一次。");
   $("pwForm").hidden = $("pwHint").hidden = !data.url;
   $("logout").hidden = !data.public; $("quit").hidden = data.public;
@@ -355,6 +355,7 @@ function renderSet() {
 for (const id of ["feeForm", "ruleForm"]) $(id).oninput = (e) => { if (e.target.name) dirty.add(id); };
 $("feeForm").onsubmit = (e) => { e.preventDefault(); dirty.delete("feeForm"); act("/api/fees", Object.fromEntries(new FormData(e.target)), "费用保存了，利润已重算"); };
 $("ruleForm").onsubmit = (e) => { e.preventDefault(); dirty.delete("ruleForm"); const d = Object.fromEntries(new FormData(e.target)); act("/api/rules", { ...d, on: d.on ? 1 : 0, min_margin: d.min_margin / 100 }, "已保存"); };
+$("ai").onchange = (e) => act("/api/ai", { on: e.target.checked }, e.target.checked ? "下一轮开始核对" : "不再核对");
 $("startup").onchange = (e) => act("/api/startup", { on: e.target.checked }, e.target.checked ? "开机后会自动启动" : "不再开机启动");
 $("openLogin").onclick = () => act("/api/open-login", {}, "正在电脑上打开");
 $("pwForm").onsubmit = async (e) => { e.preventDefault(); if (await act("/api/password", { password: e.target.password.value }, "密码改好了")) e.target.reset(); };

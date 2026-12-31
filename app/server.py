@@ -23,12 +23,13 @@ from xml.sax.saxutils import escape
 
 import core
 import discover
+import judge
 import peers
 
 PORT = int(os.environ.get("KURO_PORT") or 8790)
 PUBLIC_PORT = PORT + 1
 WEB = core.HERE / "web"
-SEEDS_PER_RUN, XY_PER_RUN, PEERS_PER_RUN, XY_SEEDS = 36, 20, 2, 8  # 每轮在挖煤姬、闲鱼搜几次，看几个同行主页，低频读取；闲鱼的次数里最多几次用来搜艺人
+SEEDS_PER_RUN, XY_PER_RUN, PEERS_PER_RUN, XY_SEEDS = 36, 20, 2, 5  # 每轮在挖煤姬、闲鱼搜几次，看几个同行主页，低频读取；闲鱼的次数里最多几次用来搜艺人
 SESSION_DAYS = 30
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SITE_NAME = {"meruki": "挖煤姬", "xianyu": "闲鱼"}
@@ -220,9 +221,13 @@ def check():
             state.update(total=state["done"] + len(more), message="正在去闲鱼比价")
             stop = run([], more)
         finder.price_waiting()
+        wrong = 0
+        if store.get("ai"):
+            state["message"] = "AI 正在核对是不是同一张"
+            wrong = judge.check(finder)
         fresh = finder.settle(ran)
         store.put("sites", {**store.get("sites", {}), **sites})
-        msg = f"找完一轮，新发现 {len(fresh)} 件有利润的"
+        msg = f"找完一轮，新发现 {len(fresh)} 件有利润的" + (f"，AI 挑出 {wrong} 处认错的" if wrong else "")
         if stop:
             msg = "，".join(f"{SITE_NAME[s]}{NEED[v]}" for s, v in stop.items()) + "。请到电脑上的 ego lite 处理，再点「现在找一轮」"
             toast("Kuro 需要你处理一下", msg)
@@ -370,7 +375,7 @@ def sync_ok(key):
 # ---------- 接口 ----------
 def snapshot(public):
     f, picks = store.fees(), store.picks()
-    return {"app": web_version(), "state": state, "public": public, "url": store.get("public_url"), "sites": store.get("sites", {}), "rules": finder.rules(), "startup": STARTUP.exists(), "setup": {"ready": ready(), "ego": bool(ego())},
+    return {"app": web_version(), "state": state, "public": public, "url": store.get("public_url"), "sites": store.get("sites", {}), "rules": finder.rules(), "startup": STARTUP.exists(), "ai": {"on": bool(store.get("ai")), "can": bool(judge.command())}, "setup": {"ready": ready(), "ego": bool(ego())},
             "feed": finder.feed(), "waiting": finder.waiting(), "seeds": finder.plan(), "peers": rivals.rows(),
             "picks": picks, "box": core.box_total([p for p in picks if p["state"] == "want"], f),
             "fees": [{"key": k, "label": v[1], "note": v[2], "value": f[k], **({"options": core.ROUTES} if k == "route" else {})} for k, v in core.DEFAULT_FEES.items()]}
@@ -413,6 +418,8 @@ def act(path, d):
         rivals.delete(d["id"])
     elif path == "/api/rules":
         finder.save_rules(d)
+    elif path == "/api/ai":
+        store.put("ai", int(bool(d["on"])))
     elif path == "/api/startup":
         set_startup(bool(d["on"]))
     elif path == "/api/unpick":

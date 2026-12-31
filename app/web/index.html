@@ -114,7 +114,8 @@
             <label><span>最高价（日元）</span><input name="max_jpy" type="number" min="300" required></label>
           </div><button>保存</button>
           <p class="hint" id="autoHint"></p>
-          <label class="tick"><input type="checkbox" id="startup"><span>电脑开机后自动启动 Kuro</span></label></form>
+          <label class="tick"><input type="checkbox" id="startup"><span>电脑开机后自动启动 Kuro</span></label>
+          <label class="tick" id="aiRow" hidden><input type="checkbox" id="ai"><span>推荐前让 AI 再核对是不是同一张（只发商品标题，用 MiniMax 套餐额度）</span></label></form>
         <div class="card pad"><h2>手机上看</h2><p id="site"></p>
           <form id="pwForm" class="row"><input name="password" type="password" minlength="6" autocomplete="new-password" placeholder="新密码，至少 6 位" aria-label="新密码" required><button>改密码</button></form>
           <p class="hint" id="pwHint">改密码后，所有设备都要重新登录。</p>

@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS item(
   url TEXT PRIMARY KEY, key TEXT NOT NULL, site TEXT, title TEXT, img TEXT, tags TEXT, jpy INTEGER, first_seen TEXT, last_seen TEXT);
 CREATE INDEX IF NOT EXISTS item_key ON item(key);
 CREATE TABLE IF NOT EXISTS nomatch(key TEXT, id TEXT, PRIMARY KEY(key,id));
+CREATE TABLE IF NOT EXISTS aimatch(key TEXT, id TEXT, v TEXT, why TEXT, title TEXT, at TEXT, PRIMARY KEY(key,id));
 CREATE TABLE IF NOT EXISTS xycard(id TEXT PRIMARY KEY, title TEXT, cny REAL, want INTEGER, img TEXT, seen TEXT);
 """
 ADDED = {  # 后来加的列，旧数据库启动时补上
@@ -99,7 +100,7 @@ SUFFIX = re.compile(r"([a-z]{3,})-([a-z])(?![a-z])")  # DIVA-F、DIVA-X 是两�
 UNOPENED = re.compile(r"未拆|未开封|全新")
 OPENED = re.compile(r"仅拆|已拆|拆封过|[几近]乎?全新|\d成新|中古|二手")
 TAKE = re.compile(r"arrange|アレンジ|remix|リミックス|piano|ピアノ|vocal|カラオケ|karaoke|instrumental", re.I)
-RULES_V = 12         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
+RULES_V = 13         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
 
 
 @functools.lru_cache(60000)
@@ -440,7 +441,12 @@ class Finder:
             c.execute("DELETE FROM seed WHERE id=?", (int(i),))
 
     def hours(self, s, top):
-        """多久搜一次：赚得最多的四分之一每 6 小时，出过利润的每天，同行卖得好的一天半，其余三天。"""
+        """多久搜一次：赚得最多的四分之一每 6 小时，出过利润的每天，同行卖得好的一天半，其余三天。
+        搜过两次以上还没成绩的，间隔翻倍，最多翻四倍、最长七天；一有成绩就恢复。"""
+        slow = min(4, max(1, s["runs"])) if s["value"] <= 1 and not s["found"] else 1
+        return min(168, slow * self.pace(s, top))
+
+    def pace(self, s, top):
         return 6 if s["value"] and s["value"] >= top else 20 if s["value"] > 1 or s["found"] else 20 if s["kind"] in ("hunt", "want") else 46 if s["kind"] == "shop" else 34 if s["heat"] >= 3 else 70
 
     def plan(self):
@@ -491,10 +497,11 @@ class Finder:
             mid = usual.get((p["seed_id"], "|限" in p["key"]))
             p["hope"] = gain(mid) if mid else 0
             p["sold"] = any(k.get("sold") for k in seen)  # 已经瞄到有人卖掉过：比价名额先给它
-        rows.sort(key=lambda p: (not p["sold"], -max(0, p["guess"]), p["xy_at"] is not None, -p["hope"], -(2 * ("|限" in p["key"]) + min(p["n"], 3)), p["added"]))
+        enough = self.rules()["min_profit"]
+        rows.sort(key=lambda p: (p["guess"] < enough, not p["sold"], -max(0, p["guess"]), p["xy_at"] is not None, -p["hope"], -(2 * ("|限" in p["key"]) + min(p["n"], 3)), p["added"]))
         out, per, seen = [], {}, set()
         for p in rows:
-            if p["guess"] < 0:  # 闲鱼已有同版，但卖不出利润，不值得专门去搜
+            if p["guess"] < 0 or json.loads(p["xy_json"] or "[]") and p["guess"] < enough / 2:  # 闲鱼已有同版，但卖不出利润，不值得专门去搜
                 continue
             if per.get(p["seed_id"], 0) < 3 and p["query"] not in seen:
                 per[p["seed_id"]] = per.get(p["seed_id"], 0) + 1
@@ -619,6 +626,20 @@ class Finder:
         for k in keys:
             self.price(k, 3, pool)
 
+    def unjudged(self, limit):
+        """快要展示、AI 还没看过的配对：先看当参考价的那件，再看同款里便宜的几件和卖掉过的。标题变了重新看。"""
+        with self.s.db() as c:
+            done = {(r[0], r[1]): r[2] for r in c.execute("SELECT key,id,title FROM aimatch")}
+        out = []
+        for x in self.feed():
+            cards = sorted((k for k in x["xy"] if not k["odd"] and not str(k["id"]).startswith("qq-")), key=lambda k: (k["id"] != x["xy_id"], not k["sold"], k["cny"]))[:6]
+            out += [(key, k["id"], x["title"], k["title"]) for k in cards for key in x["keys"] if done.get((key, k["id"])) != k["title"]]
+        return out[:max(0, limit)]
+
+    def save_judged(self, rows):
+        with self.s.db() as c:
+            c.executemany("INSERT OR REPLACE INTO aimatch(key,id,v,why,title,at) VALUES(?,?,?,?,?,?)", [(k, i, v, w, t, core.now()) for k, i, v, w, t in rows])
+
     def recheck(self):
         """配对规则更新后，把以前配好的重新核对一遍，不用再去闲鱼搜。"""
         if self.s.get("rules_v") == RULES_V:
@@ -662,22 +683,29 @@ class Finder:
             picked = {x[0] for x in c.execute("SELECT url FROM pick")}
             imgs = dict(c.execute("SELECT id,img FROM xycard"))
             no = {(x[0], x[1]) for x in c.execute("SELECT key,id FROM nomatch")}
+            ai = {(x[0], x[1]): (x[2], x[3]) for x in c.execute("SELECT key,id,v,why FROM aimatch")} if self.s.get("ai") else {}
             rows = [dict(x) for x in c.execute("SELECT i.*, p.xy_json, p.xy_at, p.weight_g, p.seed_id, p.title ptitle, p.alerted, s.label, s.alias FROM item i JOIN product p ON p.key=i.key "
                                                "LEFT JOIN seed s ON s.id=p.seed_id WHERE p.hidden=0 AND p.xy_at IS NOT NULL AND p.xy_json<>'[]' AND i.last_seen>? ORDER BY i.jpy", (live,))]
-        groups, by_key = [], {}
+        groups, by_key, empty = [], {}, set()
         for x in rows:
-            if (x["key"], x["url"]) in no:
+            if (x["key"], x["url"]) in no or x["key"] in empty:
                 continue
             g = by_key.get(x["key"])
             if not g:
-                xs = json.loads(x["xy_json"])
+                xs, wrong = [], []
+                for k in json.loads(x["xy_json"]):
+                    v = ai.get((x["key"], k["id"]), ("", ""))
+                    (wrong if v[0] == "diff" else xs).append({**k, "ai": v[0], "why": v[1]})
+                if not xs:  # 全被认出不是同款
+                    empty.add(x["key"])
+                    continue
                 ref, d = reference(xs)["id"], identify(x["ptitle"], x["alias"] or "")
                 good = {k["id"] for k in xs if not odd(k, xs)}
                 ws, name, letter = (set(d["words"]), d["ed"]["named"], d["ed"]["letter"]) if d else (set(), set(), "")
                 # 卖家标题写法不同会拆成几款：配到同一张闲鱼卡、商品名也有重合，就并成一行
                 g = next((g for g in groups if (g["ref"] == ref or good & g["good"]) and g["words"] & ws and (g["named"] == name or not g["named"] or not name) and (g["letter"] == letter or not g["letter"] or not letter)), None)
                 if not g:
-                    g = {"ref": ref, "good": set(), "words": ws, "named": set(), "letter": "", "keys": [], "items": [], "xy": {}, "first": x, "alerted": 1}
+                    g = {"ref": ref, "good": set(), "words": ws, "named": set(), "letter": "", "keys": [], "items": [], "xy": {}, "wrong": {}, "first": x, "alerted": 1}
                     groups.append(g)
                 g["keys"].append(x["key"])
                 g["named"] |= name
@@ -685,6 +713,7 @@ class Finder:
                 g["good"] |= good
                 g["alerted"] &= x["alerted"]
                 g["xy"].update({k["id"]: k for k in xs})
+                g["wrong"].update({k["id"]: k for k in wrong})
                 by_key[x["key"]] = g
             g["items"].append(x)
         out = []
@@ -705,6 +734,8 @@ class Finder:
             one = lambda l: len({k["title"][:30] for k in l})  # 同一家店重复挂的只算一件
             p = peers.chance(new_n, len(sold) - new_n, want, one(on), one(sure))
             warn, safe = [], ref["cny"]
+            if ref.get("ai") == "unsure":
+                warn.append("AI 看不准是不是同一版，买前自己对一下")
             if unopened(ref["title"]) and used_jp(jp[0]):
                 safe *= USED_CUT
                 warn.append("闲鱼这件是全新未拆，你买到的是二手，多半卖不到这个价")
@@ -722,10 +753,11 @@ class Finder:
             safe = min([safe] + ([statistics.median(k["cny"] for k in sold)] if sold else []))
             low = net(safe) - cost * (1 + f["risk"])  # 稳妥的算法：全新价打折，同行实际卖得更低就按低的算
             out.append({"key": g["keys"][0], "keys": g["keys"], "label": x["label"] or "", "seed_id": x["seed_id"], "alerted": g["alerted"], "weight_g": x["weight_g"], "xy_at": x["xy_at"], "risk": f["risk"],
-                        "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "safe_sell": round(safe), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "sold_n": len(sold), "solid": bool(sold or one(on) >= 3), "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
+                        "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "safe_sell": round(safe), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "sold_n": len(sold), "solid": bool(sold or one(on) >= 3) and ref.get("ai") != "unsure", "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
                         "mid": mid, "mid_net": round(net(mid), 1), "xy_id": ref["id"], "want": sum(k["want"] for k in xs), "boxed": len(g["items"]) - len(items),
                         "first_seen": max(i["first_seen"] for i in jp), "jp": jp[:15], "jp_n": len(jp), "xy_n": sum(not k.get("sold") for k in xs),
-                        "xy": [{**k, "img": imgs.get(k["id"]) or k["img"], "net": round(net(k["cny"]), 1), "odd": odd(k, xs), "obi": obi_xy(k["title"])} for k in xs[:25]]})
+                        "xy": [{**k, "img": imgs.get(k["id"]) or k["img"], "net": round(net(k["cny"]), 1), "odd": odd(k, xs), "obi": obi_xy(k["title"])} for k in xs[:25]]
+                        + [{**k, "img": imgs.get(k["id"]) or k["img"], "net": round(net(k["cny"]), 1), "odd": "AI 说不是同一张：" + k["why"], "obi": ""} for i, k in g["wrong"].items() if i not in g["xy"]][:6]})
         ok = [x for x in out if all_rows or any(not k["resell"] for k in x["xy"]) and x["profit"] >= r["min_profit"] and x["margin"] >= r["min_margin"]]
         return sorted(ok, key=lambda x: -x["score"])
 
@@ -787,6 +819,8 @@ def match(title, alias, pool):
             continue  # 精选集里收了这首
         if whole and not rev and cover(d["words"], r["flat"], simp(r["title"])) < 1:
             continue
+        if any(re.search(re.escape(w) + r"の[一-鿿ァ-ヶ]{2}", simp(r["title"])) and not re.search(re.escape(w) + "の", jp_simp) for w in d["words"] if re.fullmatch(r"[ぁ-んァ-ヶー]{3,}", w)):
+            continue  # 单曲 ミカヅキ 和专辑 ミカヅキの航海
         v = [SINGER.findall(x) for x in (jp_simp, simp(r["title"]))]
         if any(v) and v[0] != v[1]:
             continue  # 唄い手盤 和 UTAU盘 是两张

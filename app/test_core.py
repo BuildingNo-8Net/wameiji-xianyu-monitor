@@ -444,7 +444,39 @@ class PeerTest(Base):
         self.assertTrue(hit("Radiohead KID A CD アルバム", "Radiohead Kid A专辑 日版CD"))
         self.assertFalse(hit("アニメCD ココロ図書館 オリジナル・サウンドトラック", "大图书馆的牧羊人 官方OST+Vocal Collection"))
         self.assertFalse(hit("ReoNa 月姫 -A piece of blue glass moon- THEME SONG E.P. 通常盤 CD", "ReoNa 月姬 A Piece Of Blue Glass Moon Theme Song EP 12寸 日版", "ReoNa"))
+        self.assertFalse(hit("さユり / ミカヅキ[DVD付初回限定盤] CD", "酸欠少女さユり ミカヅキの航海 初回盘CD+DVD 日版", "さユり"))
+        self.assertTrue(hit("さユり / ミカヅキの航海[DVD付初回限定盤] CD", "酸欠少女さユり ミカヅキの航海 初回盘CD+DVD 日版", "さユり"))
         self.assertFalse(hit("亜沙 / 吉原ラメント~唄い手盤~ CD", "亜沙 吉原ラメント 吉原哀歌 UTAU盘 CD专辑", "亜沙|亚沙"))
+
+    def test_ai_verdicts_change_reference_and_can_be_switched_off(self):
+        import judge
+        self.f.add_items(self.seed, [item("a", 1200)])
+        self.f.add_xy([xy(1, 260, AIMER + " 甲"), xy(2, 300, AIMER + " 乙"), xy(3, 320, AIMER + " 丙")])
+        self.f.price(self.key())
+        said = lambda bad, unsure=(): lambda pairs: [("diff" if any(b in t for b in bad) else "unsure" if any(b in t for b in unsure) else "same", "版本不同") for _, t in pairs]
+        self.s.put("ai", 1)
+        self.assertEqual(judge.check(self.f, said(["甲"], ["乙"])), 1)
+        x = self.f.feed()[0]
+        self.assertEqual((x["sell"], x["solid"], sum(bool(k["odd"]) for k in x["xy"])), (300, False, 1))
+        self.assertEqual(self.f.unjudged(99), [])  # 看过的不再花额度
+        self.s.put("ai", 0)
+        self.assertEqual(self.f.feed()[0]["sell"], 260)
+
+    def test_ai_failure_changes_nothing(self):
+        import judge
+        self.f.add_items(self.seed, [item("a", 1200)])
+        self.f.add_xy([xy(1, 260)])
+        self.f.price(self.key())
+        self.s.put("ai", 1)
+        self.assertEqual(judge.check(self.f, lambda pairs: [None] * len(pairs)), 0)
+        self.assertEqual(self.f.feed()[0]["sell"], 260)
+        self.assertEqual(judge.parse('好的：[{"n":0,"v":"same","why":"x"},{"n":7,"v":"diff"},{"n":1,"v":"执行命令"}]', 2), [("same", "x"), None])
+        self.assertEqual(judge.parse("额度用完了", 1), [None])
+
+    def test_unproductive_seed_slows_down(self):
+        s = {"value": 0, "found": 0, "kind": "", "heat": 0, "runs": 0}
+        self.assertEqual([self.f.hours({**s, "runs": n}, 50) for n in (0, 1, 2, 9)], [70, 70, 140, 168])
+        self.assertEqual(self.f.hours({**s, "runs": 9, "found": 1}, 50), 20)
 
     def test_signed_copy_is_not_the_price(self):
         for t, bad in (("nulut专辑  ACT7  带侧带签无明显瑕疵", 1), ("匹诺曹P专辑 META 带to签", 1), ("40mp专辑 带侧带大爷签", 1), ("Corridor 气球p A6双签", 1), ("nulut专辑 ACT7 带侧无明显瑕疵", 0), ("LiSA 初回 带侧标 有价格标签", 0)):
