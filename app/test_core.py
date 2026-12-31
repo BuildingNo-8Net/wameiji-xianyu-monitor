@@ -446,6 +446,9 @@ class PeerTest(Base):
         self.assertFalse(hit("ReoNa 月姫 -A piece of blue glass moon- THEME SONG E.P. 通常盤 CD", "ReoNa 月姬 A Piece Of Blue Glass Moon Theme Song EP 12寸 日版", "ReoNa"))
         self.assertFalse(hit("さユり / ミカヅキ[DVD付初回限定盤] CD", "酸欠少女さユり ミカヅキの航海 初回盘CD+DVD 日版", "さユり"))
         self.assertTrue(hit("さユり / ミカヅキの航海[DVD付初回限定盤] CD", "酸欠少女さユり ミカヅキの航海 初回盘CD+DVD 日版", "さユり"))
+        self.assertFalse(hit("堀江由衣 / 文学少女の歌集[初回限定盤] CD", "堀江由衣文学少女の歌集III初回限定 CD 全新未拆封", "堀江由衣"))
+        self.assertFalse(hit("GARNiDELiA / Violet Cry[初回限定盤A] CD", "GARNiDELiA《Violet Cry》初回限定版专辑B CD", "GARNiDELiA"))
+        self.assertIsNone(D.identify("ずっと真夜中でいいのに。「ぐされ」先着特典 応援店限定 8bit CD", "ずっと真夜中でいいのに"))
         self.assertFalse(hit("亜沙 / 吉原ラメント~唄い手盤~ CD", "亜沙 吉原ラメント 吉原哀歌 UTAU盘 CD专辑", "亜沙|亚沙"))
 
     def test_ai_verdicts_change_reference_and_can_be_switched_off(self):
@@ -455,6 +458,7 @@ class PeerTest(Base):
         self.f.price(self.key())
         said = lambda bad, unsure=(): lambda pairs: [("diff" if any(b in t for b in bad) else "unsure" if any(b in t for b in unsure) else "same", "版本不同") for _, t in pairs]
         self.s.put("ai", 1)
+        self.assertFalse(self.f.feed()[0]["solid"])  # 开着核对却还没核对到的，不算有把握
         self.assertEqual(judge.check(self.f, said(["甲"], ["乙"])), 1)
         x = self.f.feed()[0]
         self.assertEqual((x["sell"], x["solid"], sum(bool(k["odd"]) for k in x["xy"])), (300, False, 1))

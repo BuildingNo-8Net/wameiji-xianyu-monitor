@@ -65,7 +65,7 @@ NOISE = re.compile(
 MAKER = {"key", "visual", "visualarts", "visualart's", "ビジュアルアーツ", "type", "moon", "typemoon", "minori", "innocent", "grey", "innocentgrey", "purple", "software", "august", "オーガスト", "ゆずソフト", "ゆず", "yuzusoft", "枕", "ケロq", "ケロ", "leaf", "リーフ", "アクアプラス", "パープルソフトウェア", "パープル", "アダルト", "美少女", "18禁"}  # 游戏厂牌，不算另一件商品的名字
 WEAK = {"best", "selection", "collection", "greatest", "hits", "complete", "live", "tour", "love", "ii", "iii", "1st", "2nd", "3rd", "4th", "5th", "anniversary", "theme", "song", "songs", "ベスト", "ベストアルバム"}  # 单靠这些认不出是哪张
 JP_BAD = re.compile(r"バッジ|ぬいぐるみ|アクリル|アクスタ|タペストリー|ポスター|ブロマイド|キーホルダー|フィギュア|tシャツ|パズル|くじ|ランチョン|クリアファイル|ストラップ|トレカ|カードのみ|ピンズ|ネックレス|オルゴール|楽器|譜|韓国盤|韓国版|輸入盤|海賊"
-                    r"|点セット|枚セット|本セット|巻セット|セット\b|全巻|まとめ|パンフレット|雑誌|ケースのみ|空ケース|プロモ|見本盤|サンプル|訳あり|傷あり|難あり|レンタル|特典(cd|dvd|のみ|小冊子|ディスク)|(店舗|連動)特典|のみ|(ディスク|cd|盤|本体|ソフト)(は?なし|無し|無$|欠)|特典ドラマ|単品|特典映像|ゲーム限定|リージョン|レプリカ|サイン|直筆|盤特典\s*$|トレーディングカード|キャラカード|【中古】ポストカード|タワーレコード冊子|(?:コースター|フライ[アヤ]ー|pp袋|メガジャケ)(?!付)", re.I)
+                    r"|点セット|枚セット|本セット|巻セット|セット\b|全巻|まとめ|パンフレット|雑誌|ケースのみ|空ケース|プロモ|見本盤|サンプル|先着特典|応援店|購入特典|予約特典|訳あり|傷あり|難あり|レンタル|特典(cd|dvd|のみ|小冊子|ディスク)|(店舗|連動)特典|のみ|(ディスク|cd|盤|本体|ソフト)(は?なし|無し|無$|欠)|特典ドラマ|単品|特典映像|ゲーム限定|リージョン|レプリカ|サイン|直筆|盤特典\s*$|トレーディングカード|キャラカード|【中古】ポストカード|タワーレコード冊子|(?:コースター|フライ[アヤ]ー|pp袋|メガジャケ)(?!付)", re.I)
 FORMAT = re.compile(r"cd|dvd|blu-?\s?ray|盤|\blp\b|レコード|アナログ|vinyl|ソフト|限定版|通常版|サントラ|サウンドトラック|soundtrack|画集|アルバム|ps[2345v]|vita|switch", re.I)
 KIND = {  # 标题里出现就必须两边一致，否则不是同一件
     "lp": re.compile(r"(?<![a-z])\d?lp(?![a-z])|(?<!\d)(?:7|10|12)\s?(?:寸|\"|″|吋|インチ)|レコード|アナログ|vinyl|ヴァイナル|黑胶|黒胶|胶盘|彩胶", re.I),
@@ -79,7 +79,7 @@ VIDEO = re.compile(r"blu-?\s?ray|(?<![a-z])(?:bd|dvd)(?![a-z])|ブルーレイ|�
 AUDIO = re.compile(r"cd|付|专辑|アルバム|album|single|シングル|单曲|主题曲|主题歌|盘[a-d]|初回[a-d]", re.I)
 PLATFORM = re.compile(r"ps[2345]|vita|psv|(?<![a-z])psp(?![a-z])|dreamcast|ドリームキャスト|switch|(?<![a-z])ns(?![a-z])|3ds", re.I)
 LIMITED = re.compile(r"限定|初回|特装|豪華|豪华|プレミアム版|数量限|[映影]像盘|アートブック盘", re.I)
-LETTER = re.compile(r"(?:盤|盘|版|限定|初回|type)[\s\-]*([a-d])(?![a-z]|-\d)|(?<![a-z])([a-d])[\s\-]*(?:盤|盘|版|type)", re.I)
+LETTER = re.compile(r"(?:盤|盘|版|限定|初回|版专辑|type)[\s\-]*([a-d])(?![a-z]|-\d)|(?<![a-z])([a-d])[\s\-]*(?:盤|盘|版|type)", re.I)
 VARIANT = re.compile(r"live盘|deluxe|强盘", re.I)  # 同一张专辑的不同限定款
 NUM = re.compile(r"(?<![a-z])(?!(?:ps|cd|dvd|lp|bd|vol|no|disc|lv|type|season|blu-ray|ed|op|ver|part|disk|碟|图|盒|侧|箱|卷|第|全|约|共|出|剩|发)\s?\d)(?:[a-z]+|[ぁ-んァ-ヶー一-鿿])\s?([2-9])(?=\s|$|[\[(（【《》」』/])", re.I)  # THE BOOK 2、THE BOOK 3 是两张
 VOL = re.compile(r"(?:vol\.?|第|disc)\s*(\d+)", re.I)
@@ -100,7 +100,7 @@ SUFFIX = re.compile(r"([a-z]{3,})-([a-z])(?![a-z])")  # DIVA-F、DIVA-X 是两�
 UNOPENED = re.compile(r"未拆|未开封|全新")
 OPENED = re.compile(r"仅拆|已拆|拆封过|[几近]乎?全新|\d成新|中古|二手")
 TAKE = re.compile(r"arrange|アレンジ|remix|リミックス|piano|ピアノ|vocal|カラオケ|karaoke|instrumental", re.I)
-RULES_V = 13         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
+RULES_V = 14         # 改了配对规则就加一：启动时把已经配好的重新核对一遍
 
 
 @functools.lru_cache(60000)
@@ -207,7 +207,7 @@ def serial(t):
     who = {}  # 编号前面那个英文词：AD:HOUSE 4 和 AD:HOUSE Winter 4、PIANO II 和 PIANO VIVACE 2 是两张
     for w, n in re.findall(r"([A-Za-z]{3,})\s?(II|III|IV|VI|VII|VIII|IX|XI|XII|V|X|0?[1-9]\d?)(?![A-Za-z0-9.])", t):
         who.setdefault(str(ROMAN.get(n) or int(n)), set()).add(w.lower())
-    return {"big": {str(int(n)) for n in BIG.findall(t)}, "rom": {str(ROMAN[x]) for x in ROMAN_AT.findall(t)}, "all": loose | {str(int(n)) for n in re.findall(r"(?<!\d)0?[1-9]\d?(?!\d)", t)}, "who": who, "txt": t.lower()}
+    return {"big": {str(int(n)) for n in BIG.findall(t)}, "rom": {str(ROMAN[x]) for x in ROMAN_AT.findall(t) + re.findall(r"(?<=[ぁ-んァ-ヶ一-鿿])\s?(III|II|IV|VIII|VII|VI|IX)(?![A-Za-z0-9])", t)}, "all": loose | {str(int(n)) for n in re.findall(r"(?<!\d)0?[1-9]\d?(?!\d)", t)}, "who": who, "txt": t.lower()}
 
 
 def edition(t):
@@ -633,8 +633,8 @@ class Finder:
         out = []
         for x in self.feed():
             cards = sorted((k for k in x["xy"] if not k["odd"] and not str(k["id"]).startswith("qq-")), key=lambda k: (k["id"] != x["xy_id"], not k["sold"], k["cny"]))[:6]
-            out += [(key, k["id"], x["title"], k["title"]) for k in cards for key in x["keys"] if done.get((key, k["id"])) != k["title"]]
-        return out[:max(0, limit)]
+            out += [(n, (key, k["id"], x["title"], k["title"])) for n, k in enumerate(cards) for key in x["keys"] if done.get((key, k["id"])) != k["title"]]
+        return [p for _, p in sorted(out, key=lambda o: o[0])][:max(0, limit)]  # 每款的参考价那件都先看到，再看其余的
 
     def save_judged(self, rows):
         with self.s.db() as c:
@@ -753,7 +753,7 @@ class Finder:
             safe = min([safe] + ([statistics.median(k["cny"] for k in sold)] if sold else []))
             low = net(safe) - cost * (1 + f["risk"])  # 稳妥的算法：全新价打折，同行实际卖得更低就按低的算
             out.append({"key": g["keys"][0], "keys": g["keys"], "label": x["label"] or "", "seed_id": x["seed_id"], "alerted": g["alerted"], "weight_g": x["weight_g"], "xy_at": x["xy_at"], "risk": f["risk"],
-                        "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "safe_sell": round(safe), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "sold_n": len(sold), "solid": bool(sold or one(on) >= 3) and ref.get("ai") != "unsure", "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
+                        "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "safe_sell": round(safe), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "sold_n": len(sold), "solid": bool(sold or one(on) >= 3) and (not self.s.get("ai") or ref.get("ai") == "same" or str(ref["id"]).startswith("qq-")), "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
                         "mid": mid, "mid_net": round(net(mid), 1), "xy_id": ref["id"], "want": sum(k["want"] for k in xs), "boxed": len(g["items"]) - len(items),
                         "first_seen": max(i["first_seen"] for i in jp), "jp": jp[:15], "jp_n": len(jp), "xy_n": sum(not k.get("sold") for k in xs),
                         "xy": [{**k, "img": imgs.get(k["id"]) or k["img"], "net": round(net(k["cny"]), 1), "odd": odd(k, xs), "obi": obi_xy(k["title"])} for k in xs[:25]]

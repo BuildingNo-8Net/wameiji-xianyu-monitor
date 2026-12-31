@@ -7,7 +7,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-MODEL, GROUP, PER_RUN = "MiniMax-M3", 6, 90   # 2026-12-31 拿 45 对已知答案试过：6 对一组，不同的 26 对认出 22 对，相同的 19 对错杀 2 对。所以只当第二道关，规则仍是第一道
+MODEL, GROUP, PER_RUN = "MiniMax-M3", 6, 240   # 2026-12-31 拿 45 对已知答案试过：6 对一组，不同的 26 对认出 22 对，相同的 19 对错杀 2 对。所以只当第二道关，规则仍是第一道
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SYSTEM = """你在核对日本二手商品和闲鱼商品是不是同一种东西，用来估算转卖价。逐条判断：
 same：同一作品的同一种商品，版本也一致（初回/通常/期间限定、A/B 盘、CD/黑胶/DVD/游戏、第几卷）。
@@ -56,10 +56,10 @@ def parse(text, n):
 
 
 def check(finder, ask=ask):
-    """核对快要展示的商品。去掉认错的以后参考价会换一件，所以最多核对三遍。返回认出多少对不是同款。"""
+    """核对快要展示的商品。去掉认错的以后参考价会换一件，所以最多核对五遍。返回认出多少对不是同款。"""
     left, wrong = PER_RUN, 0
-    for _ in range(3):
-        todo = finder.unjudged(left)
+    for _ in range(5):
+        todo = finder.unjudged(min(left, 90))
         if not todo:
             break
         groups = [todo[i:i + GROUP] for i in range(0, len(todo), GROUP)]
