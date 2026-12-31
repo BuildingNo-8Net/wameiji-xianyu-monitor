@@ -113,6 +113,22 @@ async function direct(w, page, first) {
   return { cards: [], ...r };
 }
 
+// 闲鱼搜索页自己收到的数据里有上架时间和降价幅度，页面上不全显示。只读这一页已经收到的，不多发请求。
+async function extra(page) {
+  const out = {};
+  try {
+    for (const e of (await page.events()) || []) {
+      if (!/responseReceived$/.test(e.method) || !/\.pc\.search\/1/.test(e.params?.response?.url || "")) continue;
+      const b = (await page.cdp("Network.getResponseBody", { requestId: e.params.requestId })).body;
+      for (const x of JSON.parse(b.slice(b.indexOf("{"), b.lastIndexOf("}") + 1)).data.resultList || []) {
+        const m = x.data?.item?.main, pub = Number(m?.clickParam?.args?.publishTime), cut = JSON.stringify(m?.exContent?.fishTags || {}).match(/累计降价(\d+)%/);
+        if (m?.exContent?.itemId) out[m.exContent.itemId] = { pub: pub > 1e12 ? new Date(pub).toISOString() : "", cut: Number(cut?.[1] || 0) };
+      }
+    }
+  } catch {} // 拿不到就没有，不影响比价
+  return out;
+}
+
 async function lane(site) {
   const list = [...(job[site] || []), ...(site === "xianyu" ? job.peers || [] : [])];
   if (!list.length) return;
@@ -123,14 +139,17 @@ async function lane(site) {
     try {
       if (site === "meruki") { ({ status, cards } = await direct(w, page, !i)); throw null; }
       if (w.peer) { ({ status, cards, ...more } = await peer(page, w.peer, w.deep)); throw null; }
+      await page.cdp("Network.enable").catch(() => {});
+      await page.events().catch(() => {});
       await page.goto(SITES.xianyu.url(w));
       try { await page.waitForFunction(SITES.xianyu.ready, undefined, { timeout: 20000 }); } catch { status = "timeout"; }
       if (status === "ok") await page.evaluate(async () => { // 图片滚到才加载
         for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 300)); }
         await new Promise((r) => setTimeout(r, 1000));
       });
-      const d = await page.evaluate(SITES.xianyu.read);
-      cards = d.cards;
+      const d = await page.evaluate(SITES.xianyu.read), ex = await extra(page);
+      cards = d.cards.map((c) => ({ ...c, ...ex[c.id] }));
+      if (cards.length > 60 && !cards.some((c) => ex[c.id])) cards = []; // 没搜到时它会塞一整页推荐，那不是结果
       if (cards.length) status = "ok";
       else if (d.captcha) status = "captcha";
       else if (d.login) status = "login";

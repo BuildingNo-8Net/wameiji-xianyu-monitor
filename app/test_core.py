@@ -368,7 +368,7 @@ class PeerTest(Base):
     def test_fill_stops_before_tax(self):
         names = ["daydream", "sleepless nights", "Penny Rain", "Sun Dance", "Midnight Sun", "After Dark", "Walpurgis"]
         self.f.add_items(self.seed, [item(n, 2000, f"Aimer {n} 初回限定盤 CD") for n in names])
-        self.f.add_xy([xy(i, 400, f"Aimer {n} 初回限定盘 CD 日版", 300) for i, n in enumerate(names)])
+        self.f.add_xy([xy(i, 250, f"Aimer {n} 初回限定盘 CD 日版", 300) for i, n in enumerate(names)])
         with self.s.db() as c:
             keys = [r[0] for r in c.execute("SELECT key FROM product")]
         for k in keys:
@@ -481,6 +481,38 @@ class PeerTest(Base):
         s = {"value": 0, "found": 0, "kind": "", "heat": 0, "runs": 0}
         self.assertEqual([self.f.hours({**s, "runs": n}, 50) for n in (0, 1, 2, 9)], [70, 70, 140, 168])
         self.assertEqual(self.f.hours({**s, "runs": 9, "found": 1}, 50), 20)
+
+    def test_unsold_for_long_means_slow_and_cheaper(self):
+        old, new = "2026-01-01T00:00:00.000Z", D.datetime.now(D.timezone.utc).isoformat()
+        self.f.add_items(self.seed, [item("a", 1200)])
+        cards = [{**xy(i, 300 + i, "Aimer daydream 初回限定盘A CD+BD " + c), "pub": old, "cut": 10} for i, c in enumerate("甲乙丙丁戊己", 1)]
+        self.f.add_xy(cards, self.key())
+        x = self.f.feed(True)[0]
+        self.assertEqual((x["ease"], x["stale_n"], x["solid"]), ("难卖", 6, False))
+        self.assertLess(x["safe_sell"], 301 * 0.95)  # 挂着没人买的价不能照算
+        self.f.add_xy([{**k, "pub": new} for k in cards[4:]] + [xy(i, 50, "别的碟") for i in range(20, 25)], self.key())  # 再搜，四件不见了
+        y = self.f.feed(True)[0]
+        self.assertEqual((y["gone_n"], y["sell"]), (4, 305))  # 不见了的不再当在售价
+        self.assertGreater(y["chance"], x["chance"] * 2)
+        self.f.add_xy(cards[:1])  # 又搜到了，说明没卖
+        self.f.price(self.key())
+        self.assertEqual(self.f.feed(True)[0]["gone_n"], 3)
+
+    def test_pace_is_learned_from_real_sales(self):
+        import sell
+        rows = lambda n, sold, cny: [{"title": "x", "cny": cny, "born": "2026-01-01T00:00:00+00:00", "last": "2026-01-31T00:00:00+00:00", "sold": int(i < sold)} for i in range(n)]
+        self.assertAlmostEqual(sell.rates([])[150], 0.12)
+        self.assertAlmostEqual(sell.rates(rows(2000, 600, 100))[150], 0.3, 1)  # 看得多了，起点值就不重要了
+        few, many = (sell.verdict(sell.estimate(0.12, n, 0, 0, []))[2] for n in (0, 3))
+        self.assertGreater(few, many)
+        self.assertEqual(sell.verdict(sell.estimate(0.07, 0, 0, 0, [1167] * 3))[0], "难卖")
+
+    def test_watching_a_seller_records_real_sales(self):
+        card = lambda i, sold=False, t="日版CD": {**xy(i, 100, t), "sold": sold}
+        with self.s.db() as c:
+            D.sell.watch(c, [card(1), card(2), card(3, True), card(4, t="专拍")], "2026-01-01T00:00:00+00:00")
+            D.sell.watch(c, [card(1), card(2, True), card(3, True)], "2026-01-05T00:00:00+00:00")
+            self.assertEqual([(r["id"], r["sold"], r["last"][8:10]) for r in c.execute("SELECT * FROM hold ORDER BY id")], [("1", 0, "05"), ("2", 1, "05"), ("3", 2, "01")])
 
     def test_signed_copy_is_not_the_price(self):
         for t, bad in (("nulut专辑  ACT7  带侧带签无明显瑕疵", 1), ("匹诺曹P专辑 META 带to签", 1), ("40mp专辑 带侧带大爷签", 1), ("Corridor 气球p A6双签", 1), ("nulut专辑 ACT7 带侧无明显瑕疵", 0), ("LiSA 初回 带侧标 有价格标签", 0)):

@@ -9,10 +9,14 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 
 import core
+import sell
 import peers
 from seeds import SEEDS
 
 ITEM_HOURS = 72     # 挖煤姬商品多久没再看到就不展示
+STALE_DAYS = 60     # 在售挂了这么久还没卖掉，算卖得慢
+STALE_CUT = 0.9     # 在售的全挂了这么久、又没有卖出记录：这个价没人买，按九折估（经验值）
+AGAIN_DAYS = 3      # 达标的隔几天重新比价：价钱会变，也能看出哪几件不见了
 XY_DAYS = 5         # 闲鱼行情多久算旧
 POOL_DAYS = 10      # 闲鱼卡片留多久用来比对
 USED_CUT = 0.8      # 对方全新未拆、我们是二手时，按对方价的八折估（经验值）
@@ -35,7 +39,7 @@ CREATE TABLE IF NOT EXISTS xycard(id TEXT PRIMARY KEY, title TEXT, cny REAL, wan
 ADDED = {  # 后来加的列，旧数据库启动时补上
     "seed": {"kind": "TEXT NOT NULL DEFAULT ''", "heat": "REAL NOT NULL DEFAULT 0", "value": "REAL NOT NULL DEFAULT 0", "runs": "INTEGER NOT NULL DEFAULT 0", "note": "TEXT NOT NULL DEFAULT ''", "xy_run": "TEXT"},
     "item": {"obi": "TEXT NOT NULL DEFAULT ''"},
-    "xycard": {"seller": "TEXT NOT NULL DEFAULT ''", "sold": "INTEGER NOT NULL DEFAULT 0", "sold_at": "TEXT"},
+    "xycard": {"seller": "TEXT NOT NULL DEFAULT ''", "sold": "INTEGER NOT NULL DEFAULT 0", "sold_at": "TEXT", "pub": "TEXT NOT NULL DEFAULT ''", "cut": "INTEGER NOT NULL DEFAULT 0", "gone": "TEXT NOT NULL DEFAULT ''", "q": "TEXT NOT NULL DEFAULT ''"},
 }
 
 # 日文汉字、繁体 → 简体，只收商品标题里常见的
@@ -65,7 +69,7 @@ NOISE = re.compile(
 MAKER = {"key", "visual", "visualarts", "visualart's", "ビジュアルアーツ", "type", "moon", "typemoon", "minori", "innocent", "grey", "innocentgrey", "purple", "software", "august", "オーガスト", "ゆずソフト", "ゆず", "yuzusoft", "枕", "ケロq", "ケロ", "leaf", "リーフ", "アクアプラス", "パープルソフトウェア", "パープル", "アダルト", "美少女", "18禁"}  # 游戏厂牌，不算另一件商品的名字
 WEAK = {"best", "selection", "collection", "greatest", "hits", "complete", "live", "tour", "love", "ii", "iii", "1st", "2nd", "3rd", "4th", "5th", "anniversary", "theme", "song", "songs", "ベスト", "ベストアルバム"}  # 单靠这些认不出是哪张
 JP_BAD = re.compile(r"バッジ|ぬいぐるみ|アクリル|アクスタ|タペストリー|ポスター|ブロマイド|キーホルダー|フィギュア|tシャツ|パズル|くじ|ランチョン|クリアファイル|ストラップ|トレカ|カードのみ|ピンズ|ネックレス|オルゴール|楽器|譜|韓国盤|韓国版|輸入盤|海賊"
-                    r"|点セット|枚セット|本セット|巻セット|セット\b|全巻|まとめ|パンフレット|雑誌|ケースのみ|空ケース|プロモ|見本盤|サンプル|先着特典|応援店|購入特典|予約特典|訳あり|傷あり|難あり|レンタル|特典(cd|dvd|のみ|小冊子|ディスク)|(店舗|連動)特典|のみ|(ディスク|cd|盤|本体|ソフト)(は?なし|無し|無$|欠)|特典ドラマ|単品|特典映像|ゲーム限定|リージョン|レプリカ|サイン|直筆|盤特典\s*$|トレーディングカード|キャラカード|【中古】ポストカード|タワーレコード冊子|(?:コースター|フライ[アヤ]ー|pp袋|メガジャケ)(?!付)", re.I)
+                    r"|点セット|枚セット|本セット|巻セット|セット\b|全巻|まとめ|パンフレット|雑誌|ケースのみ|空ケース|プロモ|見本盤|サンプル|先着特典|特典\s*[^\s」』]{0,6}カード|応援店|購入特典|予約特典|訳あり|傷あり|難あり|レンタル|特典(cd|dvd|のみ|小冊子|ディスク)|(店舗|連動)特典|のみ|(ディスク|cd|盤|本体|ソフト)(は?なし|無し|無$|欠)|特典ドラマ|単品|特典映像|ゲーム限定|リージョン|レプリカ|サイン|直筆|盤特典\s*$|トレーディングカード|キャラカード|【中古】ポストカード|タワーレコード冊子|(?:コースター|フライ[アヤ]ー|pp袋|メガジャケ)(?!付)", re.I)
 FORMAT = re.compile(r"cd|dvd|blu-?\s?ray|盤|\blp\b|レコード|アナログ|vinyl|ソフト|限定版|通常版|サントラ|サウンドトラック|soundtrack|画集|アルバム|ps[2345v]|vita|switch", re.I)
 KIND = {  # 标题里出现就必须两边一致，否则不是同一件
     "lp": re.compile(r"(?<![a-z])\d?lp(?![a-z])|(?<!\d)(?:7|10|12)\s?(?:寸|\"|″|吋|インチ)|レコード|アナログ|vinyl|ヴァイナル|黑胶|黒胶|胶盘|彩胶", re.I),
@@ -385,7 +389,7 @@ class Finder:
         self.s = store
         self._cards = {}
         with store.db() as c:
-            c.executescript(SCHEMA)
+            c.executescript(SCHEMA + sell.SCHEMA)
             for t, cols in ADDED.items():
                 have = {r[1] for r in c.execute(f"PRAGMA table_info({t})")}
                 for name, kind in cols.items():
@@ -484,11 +488,13 @@ class Finder:
 
     def next_products(self, n):
         """排队去闲鱼查价的商品：已经瞄到闲鱼有人卖、估算能赚的最先；没瞄到的，按这个艺人在闲鱼的中位价估一下，值得查的排前面。每个范围一轮最多 3 件。"""
-        old = (datetime.now(timezone.utc) - timedelta(days=XY_DAYS)).isoformat()
+        old, soon = ((datetime.now(timezone.utc) - timedelta(days=d)).isoformat() for d in (XY_DAYS, AGAIN_DAYS))
         live = (datetime.now(timezone.utc) - timedelta(hours=ITEM_HOURS)).isoformat()
         with self.s.db() as c:
             rows = [dict(r) for r in c.execute(
-                "SELECT p.*, count(*) n, min(i.jpy) lo, i.site FROM product p JOIN item i ON i.key=p.key WHERE p.hidden=0 AND i.last_seen>? AND (p.xy_at IS NULL OR p.xy_at<?) GROUP BY p.key", (live, old))]
+                "SELECT p.*, count(*) n, min(i.jpy) lo, i.site FROM product p JOIN item i ON i.key=p.key WHERE p.hidden=0 AND i.last_seen>? AND (p.xy_at IS NULL OR p.xy_at<?) GROUP BY p.key", (live, soon))]
+        again = [x["key"] for x in sorted(self.feed(), key=lambda x: x["xy_at"]) if x["xy_at"] < soon][:4]  # 达标的先复查，一轮最多 4 件
+        rows = [p for p in rows if not p["xy_at"] or p["xy_at"] < old or p["key"] in again]
         f, usual = self.s.fees(), self.usual({p["seed_id"] for p in rows})
         for p in rows:
             seen = json.loads(p["xy_json"] or "[]")
@@ -496,12 +502,13 @@ class Finder:
             p["guess"] = gain(reference(seen)["cny"]) if seen else 0
             mid = usual.get((p["seed_id"], "|限" in p["key"]))
             p["hope"] = gain(mid) if mid else 0
+            p["again"] = p["key"] in again
             p["sold"] = any(k.get("sold") for k in seen)  # 已经瞄到有人卖掉过：比价名额先给它
         enough = self.rules()["min_profit"]
-        rows.sort(key=lambda p: (p["guess"] < enough, not p["sold"], -max(0, p["guess"]), p["xy_at"] is not None, -p["hope"], -(2 * ("|限" in p["key"]) + min(p["n"], 3)), p["added"]))
+        rows.sort(key=lambda p: (not p["again"], p["guess"] < enough, not p["sold"], -max(0, p["guess"]), p["xy_at"] is not None, -p["hope"], -(2 * ("|限" in p["key"]) + min(p["n"], 3)), p["added"]))
         out, per, seen = [], {}, set()
         for p in rows:
-            if p["guess"] < 0 or json.loads(p["xy_json"] or "[]") and p["guess"] < enough / 2:  # 闲鱼已有同版，但卖不出利润，不值得专门去搜
+            if not p["again"] and (p["guess"] < 0 or json.loads(p["xy_json"] or "[]") and p["guess"] < enough / 2):  # 闲鱼已有同版，但卖不出利润，不值得专门去搜
                 continue
             if per.get(p["seed_id"], 0) < 3 and p["query"] not in seen:
                 per[p["seed_id"]] = per.get(p["seed_id"], 0) + 1
@@ -528,7 +535,7 @@ class Finder:
         g, n = sum(p["weight_g"] for p in picks) + f["tare_g"], len(picks)
         for x in self.feed():
             one = core.goods_cny(x["jpy"], x["jp"][0]["site"], f) * core.tax_rate(x["title"])
-            if x["safe"] > 0 and x["chance"] >= 0.28 and n < core.FREE_MERGE and duty + one <= core.TAX_FREE and g + x["weight_g"] <= 2000:
+            if x["safe"] > 0 and x["ease"] != "难卖" and n < core.FREE_MERGE and duty + one <= core.TAX_FREE and g + x["weight_g"] <= 2000:
                 out.append(x)
                 duty, g, n = duty + one, g + x["weight_g"], n + 1
         return out
@@ -571,6 +578,14 @@ class Finder:
                     want = re.search(r"(\d+)人想要", x.get("desc") or "")
                     c.execute("INSERT INTO xycard(id,title,cny,want,img,seen,seller) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=CASE WHEN length(excluded.title)>length(title) OR substr(title,1,12)<>substr(excluded.title,1,12) THEN excluded.title ELSE title END,seller=CASE WHEN excluded.seller<>'' THEN excluded.seller ELSE seller END,cny=excluded.cny,want=max(want,excluded.want),img=CASE WHEN excluded.img<>'' THEN excluded.img ELSE img END,seen=excluded.seen",
                               (x["id"], x["title"], cny, int(want[1]) if want else 0, x.get("img"), at, seller or peers.seller_of(x.get("img"))))
+            ids = [str(x["id"]) for x in cards if x.get("id")]
+            c.executemany("UPDATE xycard SET pub=CASE WHEN ?<>'' THEN ? ELSE pub END, cut=? WHERE id=?", [(x.get("pub") or "", x.get("pub") or "", int(x.get("cut") or 0), str(x["id"])) for x in cards if x.get("id") and "pub" in x])
+            if not seller:
+                c.executemany("UPDATE xycard SET gone='' WHERE id=?", [(i,) for i in ids])
+            if key and len(ids) >= 5:  # 同一个词上次搜得到、这次没有了：多半卖了或下架
+                old = [r[0] for r in c.execute("SELECT id FROM xycard WHERE q=? AND sold=0 AND gone=''", (key,))]
+                c.executemany("UPDATE xycard SET gone=? WHERE id=?", [(at, i) for i in old if i not in set(ids)])
+                c.executemany("UPDATE xycard SET q=? WHERE id=?", [(key, i) for i in ids])
         if key:
             self.price(key)
 
@@ -625,6 +640,18 @@ class Finder:
         pool = self.pool()
         for k in keys:
             self.price(k, 3, pool)
+
+    def usual_pace(self):
+        """→ 查一般水平的函数：(价钱, 艺人别名) → 每月卖掉的比例。"""
+        with self.s.db() as c:
+            rows = [dict(r) for r in c.execute("SELECT title,cny,born,last,sold FROM hold")]
+        by, seen = sell.rates(rows), {}
+
+        def usual(cny, alias):
+            if alias not in seen:
+                seen[alias] = sell.pull(rows, lambda t: has_alias(alias, t)) if alias else 1.0
+            return sell.at_price(by, cny) * seen[alias]
+        return usual
 
     def unjudged(self, limit):
         """快要展示、AI 还没看过的配对：先看当参考价的那件，再看同款里便宜的几件和卖掉过的。标题变了重新看。"""
@@ -686,7 +713,7 @@ class Finder:
             ai = {(x[0], x[1]): (x[2], x[3]) for x in c.execute("SELECT key,id,v,why FROM aimatch")} if self.s.get("ai") else {}
             rows = [dict(x) for x in c.execute("SELECT i.*, p.xy_json, p.xy_at, p.weight_g, p.seed_id, p.title ptitle, p.alerted, s.label, s.alias FROM item i JOIN product p ON p.key=i.key "
                                                "LEFT JOIN seed s ON s.id=p.seed_id WHERE p.hidden=0 AND p.xy_at IS NOT NULL AND p.xy_json<>'[]' AND i.last_seen>? ORDER BY i.jpy", (live,))]
-        groups, by_key, empty = [], {}, set()
+        groups, by_key, empty, usual = [], {}, set(), self.usual_pace()
         for x in rows:
             if (x["key"], x["url"]) in no or x["key"] in empty:
                 continue
@@ -732,7 +759,9 @@ class Finder:
             sold, on = [k for k in sure if k.get("sold")], [k for k in sure if not k.get("sold")]
             new_n, want = sum(k["sold"] == 2 for k in sold), sum(k["want"] for k in on)
             one = lambda l: len({k["title"][:30] for k in l})  # 同一家店重复挂的只算一件
-            p = peers.chance(new_n, len(sold) - new_n, want, one(on), one(sure))
+            gone_n = one([k for k in xs if k.get("gone") and not k["resell"]])
+            ages = [age(k["pub"]) for k in on if k.get("pub")]
+            stale = sum(a >= STALE_DAYS for a in ages)
             warn, safe = [], ref["cny"]
             if ref.get("ai") == "unsure":
                 warn.append("AI 看不准是不是同一版，买前自己对一下")
@@ -748,14 +777,19 @@ class Finder:
                 warn.append(f"{y['jpy']:,} 日元那件带侧封")
             less = [k["cny"] for k in xs if k["resell"] and not k.get("sold") and ref["cny"] * 0.4 <= k["cny"] < ref["cny"] * 0.9]
             if len(less) > 1:
-                p *= 0.6
                 warn.append(f"有 {len(less)} 个代购帖更便宜，最低 ¥{min(less):g}")
             safe = min([safe] + ([statistics.median(k["cny"] for k in sold)] if sold else []))
+            if ages and stale == len(ages) and not sold:
+                safe *= STALE_CUT
+                warn.append(f"在售的都挂了两个月以上，这个价没人买，按再便宜一成估")
+            real = [k for k in sold if not str(k["id"]).startswith("qq-")]  # 群里喊的价不是成交
+            facts = (new_n, one(real) - new_n, gone_n, [age(k["pub"]) for k in on if k.get("pub") and not k["resell"] and k["cny"] <= safe * 1.3])
+            ease, p, wait = sell.verdict(sell.estimate(usual(safe, x["alias"] or ""), *facts))
             low = net(safe) - cost * (1 + f["risk"])  # 稳妥的算法：全新价打折，同行实际卖得更低就按低的算
             out.append({"key": g["keys"][0], "keys": g["keys"], "label": x["label"] or "", "seed_id": x["seed_id"], "alerted": g["alerted"], "weight_g": x["weight_g"], "xy_at": x["xy_at"], "risk": f["risk"],
-                        "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "safe_sell": round(safe), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "sold_n": len(sold), "solid": bool(sold or one(on) >= 3) and (not self.s.get("ai") or ref.get("ai") == "same" or str(ref["id"]).startswith("qq-")), "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
+                        "url": jp[0]["url"], "title": jp[0]["title"], "jpy": jp[0]["jpy"], "sell": ref["cny"], "profit": round(gain), "margin": round(gain / cost, 2), "safe": round(low), "safe_sell": round(safe), "warn": warn, "score": round(max(0, low) * p, 1), "chance": round(p, 2), "ease": ease, "gone_n": gone_n, "stale_n": stale, "age": round(statistics.median(ages)) if ages else None, "wait": round(wait), "facts": bool(real or gone_n or facts[3]), "sold_n": len(sold), "solid": ease != "难卖" and bool(sold or one(on) >= 3) and (not self.s.get("ai") or ref.get("ai") == "same" or str(ref["id"]).startswith("qq-")), "sold_new": new_n, "sold_mid": statistics.median(k["cny"] for k in sold) if sold else None,
                         "mid": mid, "mid_net": round(net(mid), 1), "xy_id": ref["id"], "want": sum(k["want"] for k in xs), "boxed": len(g["items"]) - len(items),
-                        "first_seen": max(i["first_seen"] for i in jp), "jp": jp[:15], "jp_n": len(jp), "xy_n": sum(not k.get("sold") for k in xs),
+                        "first_seen": max(i["first_seen"] for i in jp), "jp": jp[:15], "jp_n": len(jp), "xy_n": sum(not k.get("sold") and not k.get("gone") for k in xs),
                         "xy": [{**k, "img": imgs.get(k["id"]) or k["img"], "net": round(net(k["cny"]), 1), "odd": odd(k, xs), "obi": obi_xy(k["title"])} for k in xs[:25]]
                         + [{**k, "img": imgs.get(k["id"]) or k["img"], "net": round(net(k["cny"]), 1), "odd": "AI 说不是同一张：" + k["why"], "obi": ""} for i, k in g["wrong"].items() if i not in g["xy"]][:6]})
         ok = [x for x in out if all_rows or any(not k["resell"] for k in x["xy"]) and x["profit"] >= r["min_profit"] and x["margin"] >= r["min_margin"]]
@@ -788,7 +822,7 @@ SINGER = re.compile(r"唄い手盘|歌い手盘|utau盘|ボカロ盘|vocaloid盘
 
 def found(r):
     return {"id": r["id"], "cny": r["cny"], "title": r["title"][:120], "want": r["want"], "img": r["img"] or "", "url": "" if str(r["id"]).startswith("qq-") else f"https://www.goofish.com/item?id={r['id']}",
-            "resell": bool(RESELL.search(r["title"])), "sold": r.get("sold", 0)}
+            "resell": bool(RESELL.search(r["title"])), "sold": r.get("sold", 0), "pub": r.get("pub") or "", "cut": r.get("cut") or 0, "gone": r.get("gone") or ""}
 
 
 def match(title, alias, pool):
@@ -832,6 +866,10 @@ def match(title, alias, pool):
     return sorted(out, key=lambda x: x["cny"])
 
 
+def age(pub):
+    return (datetime.now(timezone.utc) - datetime.fromisoformat(pub.replace("Z", "+00:00"))).days
+
+
 def own_sale(rows):
     return [r for r in rows if not r["resell"]] or rows
 
@@ -842,7 +880,7 @@ def median(rows):
 
 def odd(r, rows):
     """不能当卖价的：代购帖，或不到中位价四成的（多半只是小卡、缺件）。"""
-    return "代购" if r["resell"] and own_sale(rows) is not rows else "价格过低" if r["cny"] < median(rows) * 0.4 else ""
+    return "已经搜不到" if r.get("gone") else "代购" if r["resell"] and own_sale(rows) is not rows else "价格过低" if r["cny"] < median(rows) * 0.4 else ""
 
 
 def reference(rows):

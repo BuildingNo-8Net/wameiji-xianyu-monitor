@@ -132,7 +132,7 @@ function renderFind() {
   const box = $("queue"), top = box.scrollTop, left = box.scrollLeft, was = new Map([...box.children].map((n) => [n.dataset.key, n.getBoundingClientRect()]));
   const card = (x) => {
     const b = h("button", { className: "q" + (x.key === cur ? " on" : ""), title: x.title, onclick: () => choose(x.key) }, pic(x.jp[0].img),
-      h("span", {}, h("span", { className: "t", lang: "ja" }, clean(x.title)), h("small", {}, `${yen(x.jpy)} → ${cny(x.sell)}${x.boxed ? " · 已放 " + x.boxed + " 件" : x.sold_n ? ` · 同行卖过 ${x.sold_n}` : x.solid ? ` · 在售 ${x.xy_n}` : fresh(x) ? " · 新" : ""}`)),
+      h("span", {}, h("span", { className: "t", lang: "ja" }, clean(x.title)), h("small", {}, `${yen(x.jpy)} → ${cny(x.sell)}${x.boxed ? " · 已放 " + x.boxed + " 件" : ` · 约 ${x.wait} 个月${fresh(x) ? " · 新" : ""}`}`)),
       h("strong", {}, "+" + cny(x.profit), h("small", {}, pct(x.margin))));
     b.dataset.key = x.key;
     b.setAttribute("role", "option"); b.setAttribute("aria-selected", x.key === cur);
@@ -141,7 +141,7 @@ function renderFind() {
   const solidN = list.filter((x) => x.solid).length, tier = (name, n, hint, cls) => h("div", { className: "tier" + cls }, h("b", {}, name), h("small", {}, n + " 件 · " + hint)), kids = [];
   list.forEach((x, i) => {
     if (i === 0 && solidN) kids.push(tier("有把握", solidN, "有卖出依据，或闲鱼 3 件以上在售", ""));
-    if (i === solidN && solidN < list.length) kids.push(tier("待核实", list.length - solidN, "只有一两件标价，先看清版本再买", " maybe"));
+    if (i === solidN && solidN < list.length) kids.push(tier("待核实", list.length - solidN, "依据少或者难卖，先别急着买", " maybe"));
     kids.push(card(x));
   });
   box.replaceChildren(...kids);
@@ -195,7 +195,7 @@ function renderDetail(x) {
       h("div", { className: "side cnside" }, h("h3", {}, "闲鱼", h("small", {}, `${x.xy_n} 件在售 · ${ago(x.xy_at)}查`)),
         ...hero(p.xy, p.xy.url, p.xy.id.startsWith("qq-") ? "群里行情" : refSold ? "已卖出" : p.xy.id === x.xy_id ? "最便宜" : "你选的", cny(p.xy.cny), p.xy.want ? ` ${p.xy.want} 人想要` : ""), h("p", { className: "obi" }, "侧封", h("small", {}, OBI[p.xy.obi]?.replace("侧封", "") || "没写")),
         strip(x.xy.map((i) => ({ v: i.cny, on: i === p.xy, odd: i.odd })), cny),
-        h("ul", { className: "links" }, ...x.xy.map((i) => row(i, { on: i === p.xy, odd: i.odd, url: i.url, id: i.id, use: { xy: i.id }, price: cny(i.cny), sub: [i.sold && (i.id.startsWith("qq-") ? "群里行情" : i.sold > 1 ? "同行刚卖出" : "同行已卖出"), i.odd && (i.odd === "代购" ? "代购帖，不参考" : i.odd.startsWith("AI") ? i.odd : "低得不正常，不参考"), OBI[i.obi], i.want && i.want + " 人想要"].filter(Boolean).join(" · ") }))))),
+        h("ul", { className: "links" }, ...x.xy.map((i) => row(i, { on: i === p.xy, odd: i.odd, url: i.url, id: i.id, use: { xy: i.id }, price: cny(i.cny), sub: [i.sold && (i.id.startsWith("qq-") ? "群里行情" : i.sold > 1 ? "同行刚卖出" : "同行已卖出"), i.odd && (i.odd === "代购" ? "代购帖，不参考" : i.gone ? "已经搜不到，多半卖了或下架" : i.odd.startsWith("AI") ? i.odd : "低得不正常，不参考"), OBI[i.obi], i.want && i.want + " 人想要", i.pub && !i.sold && !i.gone && `挂了 ${Math.floor((Date.now() - new Date(i.pub)) / 864e5)} 天`, i.cut > 0 && `降过 ${i.cut}%`].filter(Boolean).join(" · ") }))))),
     h("div", { className: "acts" }, h("button", { className: "skip", onclick: () => hide(x) }, "不要这款", h("kbd", {}, "X")),
       h("button", { className: "primary", onclick: () => take(x) }, `放进箱子 · ${yen(p.jp.jpy)}`, h("kbd", {}, "B"))));
   [...box.querySelectorAll(".links")].forEach((n, i) => { n.scrollTop = scroll[i] || 0; });
@@ -216,9 +216,9 @@ function roll(n, a, b, fmt) {
 }
 /* 好不好卖：只摆看得见的依据 */
 function proof(x) {
-  const why = [x.sold_new && `同行刚卖出 ${x.sold_new} 件`, x.sold_n - x.sold_new > 0 && `同行卖出过 ${x.sold_n - x.sold_new} 件，中位 ${cny(x.sold_mid)}`, x.want && `${x.want} 人想要`, `${x.xy_n} 件同款在售`].filter(Boolean);
-  const [t, c] = x.chance >= 0.5 ? ["好卖", "hi"] : x.chance >= 0.28 ? ["一般", "mi"] : ["难说", "lo"];
-  return h("div", { className: "proof " + c }, h("b", {}, t), h("span", { className: "meter", title: "按同行卖出、想要人数、同款在售件数估的，不是准确概率" }, h("i", { style: `width:${Math.round(Math.min(1, x.chance / 0.8) * 100)}%` })), h("small", {}, why.join("，")), x.warn?.length ? h("p", { className: "caution" }, ...x.warn.map((w) => h("span", {}, w)), h("b", {}, `稳妥算 ${x.safe < 0 ? "亏" : "赚"} ${cny(Math.abs(x.safe))}`)) : null);
+  const why = [x.sold_new && `同行刚卖出 ${x.sold_new} 件`, x.sold_n - x.sold_new > 0 && `同行卖出过 ${x.sold_n - x.sold_new} 件，中位 ${cny(x.sold_mid)}`, x.gone_n && `${x.gone_n} 件搜不到了，多半卖了或下架`, `${x.xy_n} 件同款在售`, x.age != null && `在售的一般挂了 ${x.age} 天`, x.stale_n && `${x.stale_n} 件挂了两个月以上`, !x.facts && "同款没有成交依据，按同价位的一般水平估"].filter(Boolean);
+  const t = x.ease, c = { 好卖: "hi", 一般: "mi" }[t] || "lo";
+  return h("div", { className: "proof " + c }, h("b", {}, `${t} · 大约 ${x.wait} 个月`), h("span", { className: "meter", title: "三个月内卖掉的可能。按同行真实成交、价位、同款卖出和挂了多久估的" }, h("i", { style: `width:${Math.round(Math.min(1, x.chance / 0.6) * 100)}%` })), h("small", {}, `三个月内卖掉的可能约 ${Math.round(x.chance * 100)}%。${why.join("，")}`), x.warn?.length ? h("p", { className: "caution" }, ...x.warn.map((w) => h("span", {}, w)), h("b", {}, `稳妥算 ${x.safe < 0 ? "亏" : "赚"} ${cny(Math.abs(x.safe))}`)) : null);
 }
 /* 价格分布：一个点是一件在售，一眼看出大致行情 */
 function strip(list, fmt) {

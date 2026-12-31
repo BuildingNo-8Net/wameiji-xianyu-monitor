@@ -1,12 +1,12 @@
 """看同行：从闲鱼卡片里认出常卖日版碟的卖家，读他们主页卖掉了什么，再变成“去日本找什么”。只靠规则，不用 AI。"""
 import functools
-import math
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
 import core
 import discover as D
+import sell
 
 SOLD_DAYS = 90      # 同行卖出的记录留多久
 MAX_PEERS = 24      # 自动认的同行最多几个
@@ -158,6 +158,7 @@ class Peers:
         """收一次主页结果。第一次看到的已售出不知道是哪天卖的，之后新冒出来的才算“刚卖掉”。"""
         at, sold = core.now(), [k for k in x["cards"] if k.get("sold")]
         with self.s.db() as c:
+            sell.watch(c, x["cards"], at)
             p = c.execute("SELECT * FROM peer WHERE id=?", (pid,)).fetchone()
             if not p:
                 return
@@ -239,10 +240,3 @@ class Peers:
             for _, label, kw, alias, w, note, kind in sorted(hunts, reverse=True):
                 if room[kind] > 0:
                     room[kind] -= c.execute("INSERT OR IGNORE INTO seed(label,keywords,alias,kind,heat,note) VALUES(?,?,?,?,?,?)", (label, kw, alias, kind, round(w, 1), note)).rowcount
-
-
-def chance(sold_new, sold_old, want, live_n, comps):
-    """卖得掉的把握，0 到 1。同行真卖掉过最有分量，其次想要人数；同款在售的越多越难卖。
-    是排序用的估计，不是统计出来的概率。"""
-    heat = 0.5 + 2 * sold_new + sold_old + math.log2(1 + want / max(1, live_n)) / 2
-    return heat / (heat + 1 + 0.4 * live_n) * (1 - 0.4 / max(1, comps))
